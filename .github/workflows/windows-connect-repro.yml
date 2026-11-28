@@ -2,30 +2,35 @@ name: Windows connect reproducer
 
 # Issue #58: does a standalone Lean program that only connects over
 # Std.Async.TCP hit the stack-cookie failure in uv__tcp_connect?
+# v4.36.0 ships libuv 1.52.1 (the control); v4.37.0-rc1 ships 1.53.0,
+# which has the fix for libuv/libuv#5106.
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - diag/windows-crash-58
+      - diag/windows-crash-58-rc1
 
 permissions:
   contents: read
 
 jobs:
   repro:
-    name: repro (shard ${{ matrix.shard }})
+    name: repro (${{ matrix.toolchain }}, shard ${{ matrix.shard }})
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        toolchain: [v4.36.0, v4.37.0-rc1]
         shard: [1, 2, 3]
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Pin the toolchain
+        run: echo "leanprover/lean4:${{ matrix.toolchain }}" > diagnostics/connect-repro/lean-toolchain
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: diagnostics/connect-repro
@@ -76,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: connect-repro-${{ matrix.shard }}
+          name: connect-repro-${{ matrix.toolchain }}-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/dumps
             diagnostics/connect-repro/.lake/build/bin/connect-repro.exe
