@@ -44,6 +44,21 @@ private def forceSzl (data : ByteArray) : S7.Szl := {
   recordCount := UInt16.ofNat (data.size / 8), data
 }
 
+private def orderCodeRecord (index : UInt16) (text : String) (tail : Array UInt8) : ByteArray :=
+  uint16BE index ++ text.toUTF8 ++ bytes tail
+
+/-- SZL 0x0011 as a CPU 1511-1 PN FW V2.9.9 answers it: firmware V2.9.9 in record
+    0x0007, the boot loader's V2.2.1 in the last record, 0x0081. -/
+private def s71500OrderCode : S7.Szl := {
+  id := 0x0011, index := 0, recordLength := 28, recordCount := 5,
+  data :=
+    orderCodeRecord 0x0001 "6ES7 511-1AK01-0AB0 " #[0x00, 0x00, 0x00, 0x03, 0x00, 0x00] ++
+    orderCodeRecord 0x0006 "6ES7 511-1AK01-0AB0 " #[0x00, 0x00, 0x00, 0x03, 0x00, 0x00] ++
+    orderCodeRecord 0x0007 "                    " #[0x00, 0x00, 0x56, 0x02, 0x09, 0x09] ++
+    orderCodeRecord 0x0080 "6ES7954-8LC02-0AA0  " #[0x00, 0x00, 0x01, 0x00, 0x00, 0x00] ++
+    orderCodeRecord 0x0081 "Boot Loader         " #[0x00, 0x00, 0x56, 0x02, 0x02, 0x01]
+}
+
 private def typedSzl (id : UInt16) (size : Nat) : S7.Szl := {
   id, index := 0, recordLength := UInt16.ofNat size, recordCount := 1,
   data := bytes <| (List.range size).toArray.map UInt8.ofNat
@@ -183,12 +198,19 @@ def run : IO Unit := do
   checkTyped 0x0131 14 S7.parseCpInfo
   checkTyped 0x0232 12 S7.parseProtection
   checkTyped 0x0424 4 S7.parseCpuState
-  -- The last three assembled bytes intentionally supply order-code versions,
-  -- not the last three bytes of the first record (matching native Snap7).
+  -- Without a firmware record (index 0x0007), the last three assembled bytes
+  -- supply order-code versions, not the last three bytes of the first record
+  -- (matching native Snap7).
   let order := { typedSzl 0x0011 52 with recordLength := 26, recordCount := 2 }
   match S7.parseOrderCode order with
   | .error err => throw <| IO.userError s!"multi-record order-code rejected: {repr err}"
   | .ok result => check (result.versionMajor == 49 && result.versionMinor == 50 &&
       result.versionPatch == 51) "order-code version source follows assembled extent"
+  -- With one, its version wins over the boot loader's record that S7-1200/1500
+  -- CPUs send last: the five records a CPU 1511-1 PN FW V2.9.9 sends.
+  match S7.parseOrderCode s71500OrderCode with
+  | .error err => throw <| IO.userError s!"S7-1500 order code rejected: {repr err}"
+  | .ok result => check (result.code == "6ES7 511-1AK01-0AB0" && result.versionMajor == 2 &&
+      result.versionMinor == 9 && result.versionPatch == 9) "order-code version comes from the firmware record"
 
 end LeanS7.AdvancedDecoderAssuranceTests
