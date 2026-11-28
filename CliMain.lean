@@ -12,6 +12,8 @@ private def usage : String :=
     "usage: lean-s7-cli --host HOST [--port N] [--rack N] [--slot N] [--timeout-ms N]",
     "                   [--allow-write] COMMAND",
     "",
+    "--slot defaults to 2, the CPU slot of an S7-300/400; S7-1200 and S7-1500 CPUs are in slot 1.",
+    "",
     "read-only commands:",
     "  read db DB START (SIZE | --as TYPE)   read bytes or one typed value from a data block",
     "  read (i|q|m) START (SIZE | --as TYPE) read inputs, outputs or markers",
@@ -256,13 +258,20 @@ def main (args : List String) : IO UInt32 := do
     if isMutating command && !options.allowWrite then
       failWith "this command can change controller state; repeat it with --allow-write"
     IO.eprintln "lean-s7-cli: experimental; not validated against any physical controller."
-    let client ← Client.connect {
-      endpoint := endpointOfString host
-      port := UInt16.ofNat options.port
-      rack := options.rack
-      slot := options.slot
-      connectTimeoutMs := some options.timeoutMs
-      operationTimeoutMs := some options.timeoutMs }
+    let client ← try
+        Client.connect {
+          endpoint := endpointOfString host
+          port := UInt16.ofNat options.port
+          rack := options.rack
+          slot := options.slot
+          connectTimeoutMs := some options.timeoutMs
+          operationTimeoutMs := some options.timeoutMs }
+      catch error =>
+        -- An S7-1200/1500 answers a connection request for the wrong slot with a
+        -- plain TCP reset, so the error alone does not point at the slot.
+        if options.slot == 1 then throw error
+        throw <| IO.userError s!"{error}
+hint: S7-1200 and S7-1500 CPUs are in slot 1; try --slot 1"
     try runCommand client command
     finally client.disconnect
     return 0

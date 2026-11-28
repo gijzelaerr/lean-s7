@@ -318,7 +318,9 @@ It is read-only by default: `write`, `cpu stop|hot-start|cold-start` and
 `blocks delete` are refused locally, before any connection, unless `--allow-write` is
 given. Typed values are big-endian DB values (`u8 i8 u16 i16 u32 i32 u64 i64 real
 lreal bit:N`; typed writes support the integer types). Errors print `error: ...`
-and exit with status 1. Clock setting, uploads and downloads are not exposed.
+and exit with status 1. `--slot` defaults to 2, the CPU slot of an S7-300/400; S7-1200 and
+S7-1500 CPUs are in slot 1. Those CPUs answer a connection for the wrong slot with a
+TCP reset, so a failed connection without `--slot 1` also prints a hint. Clock setting, uploads and downloads are not exposed.
 
 The tool prints a warning on every run: lean-s7 has not been validated against any
 physical controller, and the mutating commands can stop a CPU or change process

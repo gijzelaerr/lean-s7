@@ -142,6 +142,22 @@ def main() -> int:
                 f"bad {bad}",
                 result,
             )
+        # A failed connection points at the slot, unless --slot 1 was given.
+        closed = free_port()
+        result = run(closed, "state")
+        expect(
+            result.returncode != 0 and "try --slot 1" in result.stderr,
+            "connect failure suggests --slot 1",
+            result,
+        )
+        result = run(closed, "--slot", "1", "state")
+        expect(
+            result.returncode != 0
+            and "error:" in result.stderr
+            and "try --slot 1" not in result.stderr,
+            "no slot hint with --slot 1",
+            result,
+        )
         result = subprocess.run(
             [str(CLI), "state"], capture_output=True, text=True, check=False
         )
