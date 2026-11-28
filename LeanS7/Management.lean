@@ -454,6 +454,26 @@ structure OrderCode where
   versionPatch : UInt8
   deriving Repr, BEq
 
+/-- Index of the firmware record in SZL 0x0011. -/
+def orderCodeFirmwareRecordIndex : UInt16 := 0x0007
+
+/-- Offset of the three version bytes in an order-code SZL: those of the
+    firmware record (index 0x0007) when the PLC sends one, otherwise the last
+    three assembled bytes, as native Snap7 reads them. S7-1200/1500 CPUs send
+    several records and put the boot loader (index 0x0081) last, so the last
+    three bytes give the boot loader's version there: a CPU 1511-1 PN FW V2.9.9
+    sends V2.2.1 in that record, a CPU 1512SP F-1 PN FW V2.6.1 V2.2.1 and one on
+    FW V4.1.6 V4.2.3. Record headers are read through a bounds-checked cursor. -/
+def orderCodeVersionOffset (szl : Szl) : Nat :=
+  let length := szl.recordLength.toNat
+  let isFirmware (record : Nat) : Bool :=
+    match ({ data := szl.data, offset := record * length } : Cursor).readUInt16BE with
+    | .ok (index, _) => index == orderCodeFirmwareRecordIndex
+    | .error _ => false
+  match (List.range szl.recordCount.toNat).find? isFirmware with
+  | some record => record * length + length - 3
+  | none => szl.data.size - 3
+
 def parseOrderCode (szl : Szl) : Except DecodeError OrderCode := do
   validateSzlData szl
   if szl.id != 0x0011 then
@@ -462,7 +482,7 @@ def parseOrderCode (szl : Szl) : Except DecodeError OrderCode := do
     throw (.invalidField 0 "order-code SZL has no compatible records")
   let first := szl.data.extract 0 szl.recordLength.toNat
   let code ← asciiField first 2 20
-  let versionOffset := szl.data.size - 3
+  let versionOffset := orderCodeVersionOffset szl
   let cursor : Cursor := { data := szl.data, offset := versionOffset }
   let (versionMajor, cursor) ← cursor.readUInt8
   let (versionMinor, cursor) ← cursor.readUInt8
