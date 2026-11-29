@@ -14,8 +14,12 @@ replays public captures of other tools.
 
 All four have PUT/GET enabled. The DBs used are non-optimized test DBs: DB1 is read-only test
 data, DB2 is scratch space, and DB8 is an optimized-access DB. Every command used its own
-connection with `--rack 0 --slot 1`. Requests and responses were captured; the captures are not
-published, because they belong to the lab owner.
+connection with `--rack 0 --slot 1`. Requests and responses were captured. With the lab owner's
+agreement, 20 of the captured PDUs are pinned as offline regression vectors in
+[RealControllerTests](../LeanS7/RealControllerTests.lean): the setup exchange, the order-code
+replies of all four CPUs, the CPU-state replies, the refused protection and clock requests, and
+a DB read and write with their refusals. PDUs that carry a serial number or a station name are
+left out.
 
 This qualifies the listed services on these four CPUs and firmware versions only. It says nothing
 about S7-300/400, other firmware, or the services the CPUs refused, so gate H1 stays open.
