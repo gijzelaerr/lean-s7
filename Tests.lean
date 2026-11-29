@@ -28,6 +28,7 @@ import LeanS7.ValueDecoderAssuranceTests
 import LeanS7.RetryBudgetTests
 import LeanS7.CorrelationTests
 import LeanS7.RealDeviceTests
+import LeanS7.RealControllerTests
 import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
@@ -966,6 +967,7 @@ def main : IO Unit := do
   RetryBudgetTests.run
   CorrelationTests.run
   RealDeviceTests.run
+  RealControllerTests.run
   NativeRequestTests.run
   WriteProvenanceTests.run
   UserDataCompletionTests.run
