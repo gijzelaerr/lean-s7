@@ -26,10 +26,13 @@ API parity are not release requirements for this profile.
   portable-vector oracles, scripted TCP peers and a pinned official native Snap7
   endpoint. Linux, macOS and Windows are full CI targets; inspect
   the results for the exact revision before claiming platform validation.
-- No real Siemens controller family or firmware is qualified yet. Counter/timer
-  addressing and controller-specific management semantics need independent
-  captures or hardware. Read/write tests against the emulator are not evidence
-  of physical controller behavior.
+- No real Siemens controller family or firmware is qualified yet. Four S7-1200/1500
+  CPUs have run the client on hardware
+  ([report](../reports/real-controllers-2026-11-28.md)), which is evidence for the
+  services listed there, not a qualified profile. Counter/timer addressing and
+  controller-specific management semantics need independent captures or hardware.
+  Read/write tests against the emulator are not evidence of physical controller
+  behavior.
 - Retries are conservative by default. Explicit mutating retries can duplicate
   side effects. Detailed write progress reports uncertainty, not exactly-once
   execution or rollback.

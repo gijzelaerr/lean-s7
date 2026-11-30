@@ -21,8 +21,10 @@ replies of all four CPUs, the CPU-state replies, the refused protection and cloc
 a DB read and write with their refusals. PDUs that carry a serial number or a station name are
 left out.
 
-This qualifies the listed services on these four CPUs and firmware versions only. It says nothing
-about S7-300/400, other firmware, or the services the CPUs refused, so gate H1 stays open.
+This is hardware evidence for the listed services on these four CPUs and firmware versions only.
+It is not a hardware-qualified profile in the sense of [docs/RELEASE.md](../docs/RELEASE.md): that
+needs counter/timer addressing validated (gate H1 stays open) and the repository owner's approval.
+It says nothing about S7-300/400, other firmware, or the services the CPUs refused.
 
 ## Result
 
