@@ -16,7 +16,8 @@ passed on Linux and macOS; see [the 0.2.0 notes](releases/0.2.0.md).
 Version 0.3.0 was published on 2026-11-11 after its exact-revision CI and resource soak
 passed on Linux and macOS; see [the 0.3.0 notes](releases/0.3.0.md) and
 [its readiness record](../reports/release-readiness-0.3.0-2026-11-11.md).
-A 0.4.0 candidate is prepared and not yet tagged; see [its notes](releases/0.4.0.md) and
+Version 0.4.0 was published on 2026-11-30 after its exact-revision CI (Linux, macOS and
+Windows) and resource soak (Linux and macOS) passed; see [the 0.4.0 notes](releases/0.4.0.md) and
 [its readiness record](../reports/release-readiness-0.4.0-2026-11-30.md).
 Full Linux/macOS CI and [official native endpoint cross-tests](../reports/native-interop-2026-09-24.md)
 remain required evidence, not hardware qualification.

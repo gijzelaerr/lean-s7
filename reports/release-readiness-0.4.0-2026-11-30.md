@@ -1,10 +1,9 @@
-# Classic S7 0.4.0 candidate readiness — 2026-11-30
+# Classic S7 0.4.0 readiness — 2026-11-30
 
-Version 0.4.0 is prepared as a candidate. `docs/RELEASE.md` requires the repository
-owner to approve the version, tag and publication. The owner asked on 2026-11-30 for
-the 0.4.0 release to be cut, which approves the version and the `v0.4.0` tag. The tag
-goes on the merge commit of this change once its CI passes. Versions 0.1.0 to 0.3.0 and
-their tags are untouched.
+Version 0.4.0 was prepared, tagged and **published on 2026-11-30**. `docs/RELEASE.md`
+requires the repository owner to approve the version, tag and publication. The owner
+asked on 2026-11-30 for the 0.4.0 release to be cut, which approved version 0.4.0 and the
+`v0.4.0` tag on commit `80893bd`. Versions 0.1.0 to 0.3.0 and their tags are untouched.
 
 ## What changed since 0.3.0
 
@@ -69,10 +68,20 @@ because `tshark` 4.6.x is not installed on this machine; no wire format changed 
 ## CI evidence
 
 Every change merged since 0.3.0 (#74–#81) passed CI on its own branch before merging.
-That is not evidence for the tagged revision. The exact-revision evidence (CI on the
-merge commit of `main` and on the tag, Linux, macOS and Windows, and the resource soak
-on the tag, Linux and macOS) is recorded when the release is published, in the release
-attachment `validation-0.4.0.json`.
+That is not evidence for the tagged revision.
+
+Exact-revision evidence for tag `v0.4.0` (commit `80893bd`), all green:
+
+- [CI on the merge commit of `main`](https://github.com/gijzelaerr/lean-s7/actions/runs/46373198281), Linux, macOS and Windows;
+- [CI on the tag](https://github.com/gijzelaerr/lean-s7/actions/runs/46373216732), Linux, macOS and Windows;
+- [resource soak on the tag](https://github.com/gijzelaerr/lean-s7/actions/runs/46373216723), 32 rounds, Linux and macOS.
+
+Windows is a required platform since #77 and passed on both.
+
+The release attachment `validation-0.4.0.json` records these runs and the local checks.
+The release is at <https://github.com/gijzelaerr/lean-s7/releases/tag/v0.4.0>; corpus
+1.1.2 (identical JSON files, new provenance) is
+[`corpus-v1-1.1.2`](https://github.com/gijzelaerr/lean-s7/releases/tag/corpus-v1-1.1.2).
 
 ## Not covered
 

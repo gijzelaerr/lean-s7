@@ -10,7 +10,7 @@ core, decoder contracts, a read-only-by-default CLI, differential and real-captu
 evidence and Windows test support; see [its notes](releases/0.2.0.md). Version
 0.3.0 completes the canonical-decoding proofs, sends method `0x12`
 in every USER_DATA follow-up and rejects multi-request counter/timer transfers; see
-[its notes](releases/0.3.0.md). A 0.4.0 candidate (not yet tagged) moves to Lean
+[its notes](releases/0.3.0.md). Version 0.4.0 moves to Lean
 4.37.0-rc1, reads the order-code version from the firmware record and adds regression
 vectors from four real S7-1200/1500 controllers; see [its notes](releases/0.4.0.md).
 None of these is a compatibility certification. See
