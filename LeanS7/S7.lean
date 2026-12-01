@@ -25,9 +25,8 @@ inductive EncodeError where
   | invalidSize (size : Nat)
   | invalidPayloadSize (actual expected : Nat)
   | invalidDbNumber (dbNumber : UInt16)
-  | misalignedAddress (start alignment : Nat)
   | addressTooLarge (start : Nat)
-  /-- A counter or timer transfer needs more than one request (`count` elements, at most
+  /-- A counter or timer write needs more than one request (`count` elements, at most
       `maximum` per request); see `MultiValidation.singleRequestOnly`. -/
   | counterTimerSpansRequests (count maximum : Nat)
   deriving Repr, BEq
@@ -821,8 +820,12 @@ def Area.dataTransportSize : Area → UInt8
 def readItemLength (transportSize : UInt8) (size : Nat) : Nat :=
   if transportSize == octetTransportSize then size else size * 8
 
-/-- A memory-area range. `start` is a byte offset; timers and counters require
-    two-byte alignment, while `count` is the number of timer/counter elements. -/
+/-- A memory-area range of `count` elements beginning at element `start`. For the byte
+    areas (DB, I, Q, M) an element is one byte and `start` is a byte offset. For counters
+    and timers an element is one two-byte word and `start` is the counter or timer number,
+    which is also the S7 address field: a CPU 315-2 DP returned counter `n` and timer `n`
+    for address `n`, odd numbers included
+    (`reports/real-s7-300-counters-timers-2026-12-01.md`). -/
 structure MemoryRange where
   area : Area
   dbNumber : UInt16
@@ -848,9 +851,11 @@ inductive WriteItemResult where
 def MemoryRange.wireAddress (range : MemoryRange) : Nat :=
   if range.area.usesElementAddress then range.start else range.start * 8
 
+/-- The last address the range touches: the last counter or timer number, or the bit
+    address of the last bit of the last byte. -/
 def MemoryRange.lastWireAddress (range : MemoryRange) : Nat :=
   if range.area.usesElementAddress then
-    range.start + (range.count - 1) * range.area.elementSize
+    range.start + (range.count - 1)
   else
     (range.start + range.count * range.area.elementSize - 1) * 8
 
@@ -861,8 +866,6 @@ def validateMemoryRange (range : MemoryRange) : Except EncodeError Unit := do
     throw (.invalidSize range.count)
   if range.area ≠ .dataBlocks ∧ range.dbNumber ≠ 0 then
     throw (.invalidDbNumber range.dbNumber)
-  if range.area.usesElementAddress ∧ range.start % range.area.elementSize ≠ 0 then
-    throw (.misalignedAddress range.start range.area.elementSize)
   if range.wireAddress > 0xffffff ∨ range.lastWireAddress > 0xffffff then
     throw (.addressTooLarge range.start)
 
@@ -873,8 +876,6 @@ theorem validateMemoryRange_invariants (range : MemoryRange)
     range.count ≠ 0 ∧
       range.count ≤ maxSectionSize ∧
       (range.area ≠ .dataBlocks → range.dbNumber = 0) ∧
-      (range.area.usesElementAddress →
-        range.start % range.area.elementSize = 0) ∧
       range.wireAddress ≤ 0xffffff ∧
       range.lastWireAddress ≤ 0xffffff := by
   simp only [validateMemoryRange] at hvalidate
@@ -882,22 +883,25 @@ theorem validateMemoryRange_invariants (range : MemoryRange)
   · contradiction
   split at hvalidate <;> rename_i hdb
   · contradiction
-  split at hvalidate <;> rename_i halignment
-  · contradiction
   split at hvalidate <;> rename_i haddress
   · contradiction
   rcases not_or.mp hsize with ⟨hcount, hcountMax⟩
   rcases not_or.mp haddress with ⟨hwire, hlast⟩
-  refine ⟨hcount, Nat.le_of_not_lt hcountMax, ?_, ?_,
+  refine ⟨hcount, Nat.le_of_not_lt hcountMax, ?_,
     Nat.le_of_not_lt hwire, Nat.le_of_not_lt hlast⟩
-  · intro harea
-    by_cases hnumber : range.dbNumber = 0
-    · exact hnumber
-    · exact False.elim (hdb ⟨harea, hnumber⟩)
-  · intro helements
-    by_cases haligned : range.start % range.area.elementSize = 0
-    · exact haligned
-    · exact False.elim (halignment ⟨helements, haligned⟩)
+  intro harea
+  by_cases hnumber : range.dbNumber = 0
+  · exact hnumber
+  · exact False.elim (hdb ⟨harea, hnumber⟩)
+
+/-- A counter or timer range covers exactly the numbers `start` to `start + count - 1`:
+    its address field is `start` and its last address is `start + count - 1`. -/
+theorem counterTimer_wire_interval (range : MemoryRange)
+    (harea : range.area.usesElementAddress = true) (hcount : 0 < range.count) :
+    range.wireAddress = range.start ∧
+      range.lastWireAddress + 1 = range.start + range.count := by
+  simp only [MemoryRange.wireAddress, MemoryRange.lastWireAddress, harea, ite_true, true_and]
+  omega
 
 def encodeMemoryAddress (range : MemoryRange) : Except EncodeError ByteArray := do
   validateMemoryRange range

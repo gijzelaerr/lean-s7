@@ -85,3 +85,19 @@ prove that an accepted counter or timer transfer is planned as exactly one reque
 unresolved chunk-advance step is never used for these areas. The odd-number limitation
 remains an H1 item. Lifting the restriction needs a controller (or a capture of adjacent
 counters) that shows the correct step.
+
+## Update (2026-12-01): a controller settles the step
+
+A CPU 315-2 DP (FW V2.0.8) answered single reads at address `n` with counter or timer `n`,
+odd numbers included, and a 256-counter read sent by python-snap7 3.6.0 as 111, 111 and 34
+counters at addresses 0, 111 and 222 with exactly counters 0 to 255
+([report](real-s7-300-counters-timers-2026-12-01.md)). The element step (python-snap7) is
+right and the byte step of the native Snap7 client recorded above is wrong: on that CPU its
+second request for 500 counters from 16 (address 478) would return counters 478 onwards
+instead of 247 onwards, or be refused past counter 255. lean-s7 now advances counter and timer
+reads by elements (`MultiValidation.chunkRanges`), lifts the single-request limit for reads,
+and accepts odd numbers; writes that need more than one request are still rejected because no
+controller has been written to. `integration/native_client_chunks.json` still records the native
+behavior unchanged. The conformance cases `counter-next-chunk-478` and `timer-next-chunk-478`
+keep their ids and bytes (still the correct encoding of number 478); corpus 1.2.0 adds
+`*-element-step-247` and `*-odd-111`.

@@ -326,14 +326,22 @@ structure AddressCase where
   start : Nat
   wireAddress : Nat
 
-/-- Compatibility vectors for the native Snap7 start-offset convention.
-    Wireshark interprets timer/counter fields as numbers, not DB bit addresses. -/
+/-- Address-field vectors. A DB start is a byte offset sent as a bit address; a counter or
+    timer start is its number, sent unchanged (Wireshark shows it as a number, and a CPU
+    315-2 DP returned counter `n` for address `n`). The `*-next-chunk-478` ids predate the
+    controller evidence: 478 is where the native Snap7 client starts its second request of
+    a long counter read from 16, a step the controller showed to be wrong; the element step
+    gives 16 + 231 = 247. Their bytes are still the correct encoding of number 478. -/
 def addressCases : Array AddressCase := #[
   ⟨"db-byte-16", .dataBlocks, 16, 128⟩,
   ⟨"counter-start-16", .counters, 16, 16⟩,
   ⟨"timer-start-16", .timers, 16, 16⟩,
   ⟨"counter-next-chunk-478", .counters, 478, 478⟩,
-  ⟨"timer-next-chunk-478", .timers, 478, 478⟩
+  ⟨"timer-next-chunk-478", .timers, 478, 478⟩,
+  ⟨"counter-odd-111", .counters, 111, 111⟩,
+  ⟨"timer-odd-111", .timers, 111, 111⟩,
+  ⟨"counter-element-step-247", .counters, 247, 247⟩,
+  ⟨"timer-element-step-247", .timers, 247, 247⟩
 ]
 
 def addressPacket (test : AddressCase) : Except String ByteArray := do

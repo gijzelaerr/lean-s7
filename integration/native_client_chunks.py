@@ -7,6 +7,12 @@ word length, element count and raw wire address) are the golden file
 ``native_client_chunks.json``. This documents what that implementation does, including
 where it disagrees with the protocol's meaning of an address; it is not a specification.
 
+The counter and timer scenarios show the native client advancing each request by the
+bytes transferred (500 counters from 16 at PDU 480: addresses 16, 478, 940). A CPU 315-2 DP
+has shown that step to be wrong: the address is the counter or timer number, so the second
+request belongs at 16 + 231 = 247 (reports/real-s7-300-counters-timers-2026-12-01.md).
+lean-s7 advances by elements; the golden file keeps the native behavior as recorded.
+
     python integration/native_client_chunks.py --library .lake/native-snap7/snap7.dll --check
 """
 

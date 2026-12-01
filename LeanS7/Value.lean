@@ -922,4 +922,32 @@ theorem decodeWString_active_units_locality
   rw [decodeWString_arbitrary_units pre₁ padding₁ suffix₁ maximum units hmax hfits hpadding₁,
     decodeWString_arbitrary_units pre₂ padding₂ suffix₂ maximum units hmax hfits hpadding₂]
 
+
+/-- The three BCD digits in the low twelve bits of a counter or timer word, or `none` when a
+    digit is above 9 (the word is then not a counter or timer value). -/
+def bcd3 (word : UInt16) : Option Nat :=
+  let ones := (word &&& 0xf).toNat
+  let tens := ((word >>> 4) &&& 0xf).toNat
+  let hundreds := ((word >>> 8) &&& 0xf).toNat
+  if ones < 10 && tens < 10 && hundreds < 10 then some (hundreds * 100 + tens * 10 + ones)
+  else none
+
+/-- A counter word as read from the counter area: the count 0..999 in BCD in bits 0-11.
+    Bits 12-15 are not part of the value. A CPU 315-2 DP returned `0x0111` for C#111. -/
+def counterValue (word : UInt16) : Option Nat :=
+  bcd3 word
+
+/-- The time base of a timer word (S5TIME), from bits 12-13: 10 ms, 100 ms, 1 s or 10 s. -/
+def timerBaseMs (word : UInt16) : Nat :=
+  match ((word >>> 12) &&& 0x3).toNat with
+  | 0 => 10
+  | 1 => 100
+  | 2 => 1000
+  | _ => 10000
+
+/-- A timer word (S5TIME) in milliseconds: the BCD value in bits 0-11 times the time base.
+    A CPU 315-2 DP returned `0x2111` (111 x 1 s) for a timer loaded with S5T#111s. -/
+def timerMilliseconds (word : UInt16) : Option Nat :=
+  (bcd3 word).map (· * timerBaseMs word)
+
 end LeanS7.Value

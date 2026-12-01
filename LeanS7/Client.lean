@@ -663,7 +663,6 @@ private def Client.readAreaChecked (client : Client) (area : S7.Area) (dbNumber 
   if hmaximum : maxCount = 0 then
     throw <| ClientError.protocol s!"negotiated PDU length {pduLength} cannot hold a read item"
   else
-    inputOrThrow <| MultiValidation.readFits pduLength.toNat { area, dbNumber, start, count }
     let assembled ← client.readAreaChunks area dbNumber start 0
       (Chunking.counts count maxCount) (Chunking.ReadAssembly.empty area.elementSize) deadline retries
     return ⟨assembled.data, Chunking.ReadAssembly.complete_size count maxCount
@@ -692,7 +691,9 @@ private def Client.writeAreaChunks (client : Client) (area : S7.Area)
       have htail : offset + byteCount + rest.sum * area.elementSize = payload.size := by
         simpa [hchunks, byteCount, Nat.add_mul, Nat.add_assoc] using hcoverage
       let chunk := Chunking.writeSlice payload offset count area.elementSize (by omega)
-      client.writeAreaChunk { area, dbNumber, start := start + offset, count } chunk.val deadline retries offset
+      -- `offset` counts payload bytes; `start` counts elements (numbers for counters/timers).
+      client.writeAreaChunk { area, dbNumber, start := start + offset / area.elementSize, count }
+        chunk.val deadline retries offset
       client.writeAreaChunks area dbNumber start (offset + byteCount)
         payload rest htail deadline 0
 
@@ -995,18 +996,18 @@ private def Client.readMultiBatch (client : Client) (ranges : Array S7.MemoryRan
   let response ← client.exchangeWithRetries reference request retries false deadline .readOnly
   decodeOrThrow <| S7.decodeAreaReadMany reference ranges response
 
-private def Client.readMultiChunks (client : Client) (range : S7.MemoryRange)
-    (offset : Nat) (chunks : List Nat) (payload : ByteArray)
-    (deadline : Option Nat) (retries : Nat) : IO S7.ReadItemResult := do
+/-- Read the planned chunk requests of one logical item in order
+    (`MultiValidation.chunkRanges`), stopping at the first item failure. -/
+private def Client.readMultiChunks (client : Client) (chunks : List S7.MemoryRange)
+    (payload : ByteArray) (deadline : Option Nat) (retries : Nat) : IO S7.ReadItemResult := do
   match chunks with
   | [] => return .success payload
-  | count :: rest =>
-      let results ← client.readMultiBatch #[{ range with start := range.start + offset, count }] deadline retries
+  | chunk :: rest =>
+      let results ← client.readMultiBatch #[chunk] deadline retries
       match results[0]? with
       | some (S7.ReadItemResult.failure code) => return .failure code
       | some (S7.ReadItemResult.success fragment) =>
-          client.readMultiChunks range (offset + count * range.area.elementSize)
-            rest (payload ++ fragment) deadline 0
+          client.readMultiChunks rest (payload ++ fragment) deadline 0
       | none => throw <| ClientError.protocol "singleton multi-read omitted its result"
 
 private partial def Client.readMultiLoop (client : Client) (pending : List S7.MemoryRange)
@@ -1023,7 +1024,8 @@ private partial def Client.readMultiLoop (client : Client) (pending : List S7.Me
         let maximum := MultiValidation.readMaximum pduLength.toNat range.area
         if maximum = 0 then
           throw <| ClientError.invalidInput "negotiated PDU cannot hold a multi-read item"
-        let result ← client.readMultiChunks range 0 (Chunking.counts range.count maximum)
+        let result ← client.readMultiChunks
+          (MultiValidation.chunkRanges range (Chunking.counts range.count maximum))
           ByteArray.empty deadline retries
         client.readMultiLoop rest (results.push result) deadline 0
       else
@@ -1034,9 +1036,6 @@ def Client.readMulti (client : Client) (ranges : Array S7.MemoryRange) : IO (Arr
   client.serialized do
     for range in ranges do
       inputOrThrow <| MultiValidation.range range
-    let pduLength ← client.negotiatedPduLength
-    for range in ranges do
-      inputOrThrow <| MultiValidation.readFits pduLength.toNat range
     let deadline ← Transport.receiveDeadline client.config.transferReceiveTimeoutMs
     try
       client.readMultiLoop ranges.toList #[] deadline client.config.reconnectRetries
@@ -1274,7 +1273,7 @@ private def Client.writeMultiChunks (client : Client) (item : S7.WriteItem)
   | count :: rest =>
       let byteCount := count * item.range.area.elementSize
       let chunk : S7.WriteItem := {
-        range := { item.range with start := item.range.start + offset, count }
+        range := { item.range with start := item.range.start + offset / item.range.area.elementSize, count }
         payload := item.payload.extract offset (offset + byteCount)
       }
       let results ← client.writeMultiBatch #[chunk] deadline retries itemIndex offset
