@@ -291,7 +291,7 @@ Counter and timer addressing was checked on one physical controller: a CPU 315-2
 (FW V2.0.8) answered address `n` with counter or timer `n`, odd numbers included, and
 a 256-counter read in three requests at addresses 0, 111 and 222 with exactly counters
 0 to 255 ([report](reports/real-s7-300-counters-timers-2026-12-01.md)). That run used
-python-snap7 3.6.0; lean-s7's own counter/timer read on hardware is still to be run.
+python-snap7 3.6.0, and `lean-s7-cli read c|t` reproduced it on the same CPU.
 `MultiValidation.counterTimer_chunk_addresses` proves that the planned requests of a
 long counter or timer read cover exactly the numbers asked for, in order. That the IO
 loops send exactly those planned requests is not proved; `Client.readMulti` iterates the

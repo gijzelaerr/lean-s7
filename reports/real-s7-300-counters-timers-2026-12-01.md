@@ -89,17 +89,32 @@ On this CPU 315-2 DP at firmware V2.0.8 and PDU 240, for reads:
    (and by lean-s7's chunk planner, although lean-s7 has rejected multi-request counter/timer
    transfers since 0.3.0) would have sent the second request of this read to address 222 and
    returned counters 222 onwards in place of 111 onwards.
-3. **This CPU's range is 0..255;** higher numbers are refused per item with code 0x05, which a
-   client must report as an item failure.
+3. **This CPU's range is 0..255;** an item that starts at 256 or higher is refused with code
+   0x05, which a client must report as an item failure. An item that starts inside the range
+   but runs past 255 is *not* refused: the CPU answers with the full length and `0000` for the
+   elements that do not exist (C250 count 10 returns C250..C255 followed by four zero words;
+   python-snap7 sees the same bytes). A client cannot tell those zeros from real zero
+   counters, so the reply alone does not show where the range ends.
+
+## lean-s7 on the same CPU
+
+The `counter-timer-numbers` branch (`c323bfc`), built on Linux, run against the CPU 315-2 DP
+the same day with `lean-s7-cli` (default slot 2, PDU 240):
+
+| Command | Result |
+|---|---|
+| `read c 0 256` | three requests (0, 111, 222); C*n* = *n* for all 256 |
+| `read t 0 256` | T*n* = *n* s for all 256, within the 10 ms retrigger margin |
+| `read c 7 1`, `read c 111 1` | `C7 0007 7`, `C111 0111 111` |
+| `read c 256 1` | refused, item code 5 |
+| `read c 250 10` | C250..C255, then C256..C259 as `0000` (see point 3) |
 
 ## What it does not establish
 
-- One CPU model and firmware, at PDU 240 only, read by one client (python-snap7). Other
+- One CPU model and firmware, at PDU 240 only, read by two clients (python-snap7 and lean-s7). Other
   S7-300/400 CPUs, firmware versions and PDU sizes are not covered.
 - **Writes.** No counter or timer was written. The address field of a write item is the same
   S7 item field, but no controller has acknowledged or applied a counter/timer write.
-- **lean-s7 on hardware.** lean-s7's own `lean-s7-cli read c|t` against this CPU is still to
-  be run; until then the lean-s7 side rests on the pinned PDUs below, not on a live run.
 - S7-1200 and S7-1500 CPUs: the three tested refuse classic counter/timer access entirely.
 - This is not a qualified profile in the sense of [docs/RELEASE.md](../docs/RELEASE.md);
   gate H1 as a whole stays open.
