@@ -356,7 +356,7 @@ model, remote-effects model or exactly-once-write guarantee.
 Generate `management.json` with `lake exe lean-s7-conformance management` and run
 `python integration/management_conformance.py` for the independent stdlib oracle.
 Schema version 1, protocol `classic S7 management codec conversations`, contains
-180 `decoder_cases` and 16 `continuation_cases`.
+186 `decoder_cases` and 16 `continuation_cases`.
 
 Decoder inputs specify reference, group, subfunction and complete unframed PDU
 octets. Accepted expectations include payload, sequence, data-unit reference,

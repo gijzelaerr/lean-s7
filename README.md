@@ -536,7 +536,7 @@ state and unchanged sends/write progress on failed reconnects; 10,752 transition
 controls accompany them. The session artifact's JSON remains unchanged. These
 contracts describe the pure model, not a formal equivalence proof of Client IO.
 
-`conformance/v1/management.json` adds 180 management decoder cases and 16 generic
+`conformance/v1/management.json` adds 186 management decoder cases and 16 generic
 opaque-payload continuation histories. Run
 `python integration/management_conformance.py` or regenerate with
 `lake exe lean-s7-conformance management`. Tokens include repeated/wrapped zero;

@@ -164,7 +164,10 @@ def encodeClearPassword (reference : UInt16) : Except EncodeError ByteArray :=
     blocks of type (group 3, subfunction 2) with 0x8104, under type/group byte
     0x84 (CPU functions) and subfunction 1 in one session and under 0x80 (group 0)
     and subfunction 0xf0 in two other sessions, whatever the request was
-    (`reports/real-s7-1200-v4.0-2026-12-01.md`). An S7-1200 at V4.7.4 and the
+    (`reports/real-s7-1200-v4.0-2026-12-01.md`). In each capture these bytes equal
+    those of the preceding exchange in the session (an SZL read, or setup
+    communication with function 0xf0), so they say nothing about the refused
+    request. An S7-1200 at V4.7.4 and the
     S7-1500s echo the request's group in the same refusal. The PDU reference
     has already been checked against the request when this runs, so the reply
     is correlated by reference even though its group and subfunction are not.

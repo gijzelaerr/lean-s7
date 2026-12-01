@@ -1,12 +1,14 @@
 import LeanS7.Client
 
-/-! Regression vectors from lean-s7's own runs against four physical S7-1200/1500
-controllers in a remote lab on 2026-11-28 (`reports/real-controllers-2026-11-28.md`):
+/-! Regression vectors from real controllers. Most come from lean-s7's own runs against
+four physical S7-1200/1500 controllers in a remote lab on 2026-11-28 (`reports/real-controllers-2026-11-28.md`):
 a CPU 1211C FW V4.7.4, a CPU 1511-1 PN FW V2.9.9, and two CPU 1512SP F-1 PN at FW V2.6.1
 and V4.1.6, all with PUT/GET enabled. Each string is an S7 PDU exactly as captured;
 the lab owner agreed to their publication. PDUs that carry a serial number or a station
-name (SZL 0x001C) are left out. They show what those CPUs answered in those sessions and
-qualify nothing about other CPUs or firmware. -/
+name (SZL 0x001C) are left out. The CPU 1215C vectors further down come from a later run
+in the same lab (`reports/real-s7-1200-v4.0-2026-12-01.md`), partly from python-snap7's
+session. They show what those CPUs answered in those sessions and qualify nothing about
+other CPUs or firmware. -/
 
 namespace LeanS7.RealControllerTests
 
