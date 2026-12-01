@@ -67,6 +67,27 @@ def decoderCases : Array DecoderCase := Id.run do
     id := "parameter-error-before-null", group := 7, subfunction := 2,
     pdu := response 1 7 2 0 0 0 0 10 ByteArray.empty 0x8104,
     expected := none, category := "plc-rejected" }
+  -- A CPU 1215C FW V4.0 refused group 7 and group 3 requests under group 4, subfunction 1
+  -- (reports/real-s7-1200-v4.0-2026-12-01.md). Only a correlated refusal with a non-zero
+  -- error and an empty, non-success data item is a PLC rejection; a reply of another group
+  -- without an error code, or with the success return code, stays malformed.
+  for (group,subfunction) in #[(7,1),(3,1),(3,2)] do
+    cases := cases.push {
+      id := s!"foreign-group-refusal-{group}-{subfunction}", group, subfunction,
+      pdu := response 1 4 1 0 0 0 0 10 ByteArray.empty 0x8104,
+      expected := none, category := "plc-rejected" }
+  -- In two other sessions the same CPU refused under type/group byte 0x80 (group 0) with
+  -- subfunction 0xf0.
+  cases := cases.push {
+    id := "foreign-group-zero-refusal-7-1", group := 7, subfunction := 1,
+    pdu := response 1 0 0xf0 0 0 0 0 10 ByteArray.empty 0x8104,
+    expected := none, category := "plc-rejected" }
+  cases := cases.push {
+    id := "foreign-group-without-error", group := 7, subfunction := 1,
+    pdu := response 1 4 1 0 0 0 0 10 ByteArray.empty, expected := none }
+  cases := cases.push {
+    id := "foreign-group-success-code-with-error", group := 7, subfunction := 1,
+    pdu := response 1 4 1 0 0 0 9 255 ByteArray.empty 0x8104, expected := none }
   cases := cases.push {
     id := "invalid-continuation-flag", group := 4, subfunction := 1,
     pdu := response 1 4 1 255 0 2 9 255 (bytes #[0xaa]), expected := none }
@@ -141,7 +162,7 @@ private def category : DecodeError → String
   | _ => "protocol"
 
 def validate : IO Unit := do
-  unless decoderCases.size == 180 && conversationCases.size == 16 do
+  unless decoderCases.size == 186 && conversationCases.size == 16 do
     throw <| IO.userError "management corpus coverage changed"
   for test in decoderCases do
     match S7.decodeUserDataResponse test.reference test.group test.subfunction test.pdu, test.expected with

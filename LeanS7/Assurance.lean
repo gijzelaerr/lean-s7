@@ -426,6 +426,14 @@ structure CoreProtocolAssurance : Prop where
   userDataPacketExtent : ∀ reference group subfunction packet response,
     S7.decodeUserDataResponse reference group subfunction packet = .ok response →
       packet.size = S7.jobHeaderSize + 12 + 4 + response.payload.size
+  userDataWireGroup : ∀ reference group subfunction packet response,
+    S7.decodeUserDataResponse reference group subfunction packet = .ok response →
+      packet.extract 15 16 = bytes #[UInt8.lor S7.userDataResponseType group]
+  userDataForeignGroupRefusal : ∀ typeGroup parameters data offset message,
+    S7.userDataGroupMismatchError typeGroup parameters data = .remoteFailure offset message →
+      UInt8.land typeGroup 0xf0 = S7.userDataResponseType ∧ offset = S7.jobHeaderSize + 10 ∧
+        ∃ hsize : data.size = 4, data[0] ≠ 0xff ∧
+          ∃ error : UInt16, error ≠ 0 ∧ message = s!"USER_DATA request failed with code {error}"
   publicSzlExtent : ∀ szl, S7.validateSzlData szl = .ok () →
     szl.data.size = szl.recordLength.toNat * szl.recordCount.toNat
   blockCountsExtent : ∀ payload result, S7.decodeBlockCounts payload = .ok result → payload.size = 28
@@ -565,6 +573,8 @@ theorem coreProtocolAssurance : CoreProtocolAssurance := by
   · exact S7.decodeUserDataResponse_correlation
   · exact S7.decodeUserDataResponse_transport
   · exact S7.decodeUserDataResponse_packet_size
+  · exact S7.decodeUserDataResponse_wire_group
+  · exact S7.userDataGroupMismatchError_refusal
   · exact S7.validateSzlData_extent
   · exact S7.decodeBlockCounts_extent
   · exact S7.decodeBlockEntries_alignment

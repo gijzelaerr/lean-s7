@@ -45,6 +45,23 @@ private def dbWriteRequest : String := "320100000002000e00060501120a100200020002
 private def dbWriteAck : String := "3203000000020002000100000501ff"
 private def dbWriteRefused : String := "320300000002000200010000050105"
 
+-- A CPU 1215C DC/DC/Rly FW V4.0 (2026-12-01, `reports/real-s7-1200-v4.0-2026-12-01.md`)
+-- refuses the clock read (group 7), the block list (group 3, subfunction 1) and list blocks
+-- of type (group 3, subfunction 2) with 0x8104. Unlike the CPUs above it did not echo the
+-- request's group: python-snap7's requests (references 7-9) were answered under type/group
+-- byte 0x84 (CPU functions) and subfunction 1.
+private def clockRequest1215 : String := "3207000000070008000400011204114701000a000000"
+private def clockRefused1215 : String := "320700000007000c00040001120812840100000081040a000000"
+private def blockListRequest1215 : String := "3207000000080008000400011204114301000a000000"
+private def blockListRefused1215 : String := "320700000008000c00040001120812840100000081040a000000"
+private def blocksOfTypeRequest1215 : String := "320700000009000800060001120411430200ff0900023041"
+private def blocksOfTypeRefused1215 : String := "320700000009000c00040001120812840100000081040a000000"
+-- In two other sessions it refused a clock and a block-list request (reference 2, the first
+-- request after setup) under type/group byte 0x80 (group 0) and subfunction 0xf0.
+private def clockRequest1215Ref2 : String := "3207000000020008000400011204114701000a000000"
+private def blockListRequest1215Ref2 : String := "3207000000020008000400011204114301000a000000"
+private def groupZeroRefused1215 : String := "320700000002000c0004000112081280f000000081040a000000"
+
 private def require (value : Bool) (label : String) : IO Unit :=
   unless value do throw <| IO.userError s!"real controller vectors: {label}"
 
@@ -66,6 +83,15 @@ private def szlOf (reference : UInt16) (reply : String) : Except DecodeError S7.
   let response ← S7.decodeUserDataResponse reference 4 1 (hex reply)
   let (id, index, rest) ← S7.decodeSzlFirst response
   S7.decodeSzl id index rest
+
+/-- The PLC's USER_DATA error code, in decimal as the client reports it, when the reply
+    decodes to the parameter-error refusal (offset 20); `none` for any other outcome. -/
+private def refusalCode (reference : UInt16) (group subfunction : UInt8) (reply : String) :
+    Option String :=
+  match S7.decodeUserDataResponse reference group subfunction (hex reply) with
+  | .error (.remoteFailure 20 message) =>
+    (message.dropPrefix? "USER_DATA request failed with code ").map (·.toString)
+  | _ => none
 
 private def pduLength (reply : String) : Option UInt16 :=
   match S7.decodeResponse (hex reply) with
@@ -110,12 +136,47 @@ def run : IO Unit := do
     | .error _ => throw <| IO.userError s!"real controller vectors: {label} CPU state rejected"
 
   -- Refused services are rejected, not accepted with an empty payload.
-  match S7.decodeUserDataResponse 0x0005 4 1 (hex protectionRefused) with
-  | .ok _ => throw <| IO.userError "real controller vectors: refused protection SZL accepted"
-  | .error _ => pure ()
-  match S7.decodeUserDataResponse 0x0002 7 1 (hex clockRefused) with
-  | .ok _ => throw <| IO.userError "real controller vectors: refused clock read accepted"
-  | .error _ => pure ()
+  require (refusalCode 0x0005 4 1 protectionRefused == some "54273") "protection SZL refused with 0xD401"
+  require (refusalCode 0x0002 7 1 clockRefused == some "33028") "clock read refused with 0x8104"
+
+  -- The CPU 1215C V4.0 refuses under group 4 or group 0, whatever the request's group and
+  -- subfunction were. Each refusal is a PLC rejection with code 0x8104.
+  require (sameBytes (S7.encodeReadClock 0x0007) clockRequest1215) "CPU 1215C clock request"
+  require (sameBytes (S7.encodeListBlocks 0x0008) blockListRequest1215) "CPU 1215C block list request"
+  require (sameBytes (S7.encodeListBlocksOfType 0x0009 .dataBlock) blocksOfTypeRequest1215)
+    "CPU 1215C list-blocks-of-type request"
+  require (refusalCode 0x0007 7 1 clockRefused1215 == some "33028") "CPU 1215C clock refusal is 0x8104"
+  require (refusalCode 0x0008 3 1 blockListRefused1215 == some "33028")
+    "CPU 1215C block list refusal is 0x8104"
+  require (refusalCode 0x0009 3 2 blocksOfTypeRefused1215 == some "33028")
+    "CPU 1215C list-blocks-of-type refusal is 0x8104"
+  require (sameBytes (S7.encodeReadClock 0x0002) clockRequest1215Ref2) "CPU 1215C clock request, reference 2"
+  require (sameBytes (S7.encodeListBlocks 0x0002) blockListRequest1215Ref2) "CPU 1215C block list request, reference 2"
+  require (refusalCode 0x0002 7 1 groupZeroRefused1215 == some "33028")
+    "CPU 1215C group-0 clock refusal is 0x8104"
+  require (refusalCode 0x0002 3 1 groupZeroRefused1215 == some "33028")
+    "CPU 1215C group-0 block list refusal is 0x8104"
+  -- The relaxation is limited to a refusal with an empty data item, correlated by
+  -- reference. Every variant that is not one stays a malformed reply (offset 15).
+  let base := hex clockRefused1215
+  let variants : List (String × ByteArray) := [
+    ("zero error code", (base.set! 20 0).set! 21 0),
+    ("success return code", (base.set! 22 0xff).set! 23 0x09),
+    ("continuation flag", base.set! 19 1),
+    ("request type nibble", base.set! 15 0x44)]
+  for (label, packet) in variants do
+    match S7.decodeUserDataResponse 0x0007 7 1 packet with
+    | .error (.invalidField 15 _) => pure ()
+    | _ => throw (IO.userError
+      s!"real controller vectors: other-group reply with {label} not rejected as malformed")
+  let withPayload := hex "320700000007000c00050001120812840100000081040a000001aa"
+  match S7.decodeUserDataResponse 0x0007 7 1 withPayload with
+  | .error (.invalidField 15 _) => pure ()
+  | _ => throw (IO.userError
+    "real controller vectors: other-group refusal with payload not rejected as malformed")
+  match S7.decodeUserDataResponse 0x0006 7 1 base with
+  | .error (.invalidField 4 _) => pure ()
+  | _ => throw <| IO.userError "real controller vectors: uncorrelated other-group refusal not rejected"
 
   -- A DB read returns the captured bytes; a refused item (code 0x05) is rejected.
   match S7.decodeResponse (hex dbReadReply) >>= S7.decodeDbRead 0x0002 with

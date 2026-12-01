@@ -515,6 +515,30 @@
   "status": "agree",
   "detail": ""
  },
+ "management.json/decoder_cases/foreign-group-refusal-3-1": {
+  "status": "agree",
+  "detail": ""
+ },
+ "management.json/decoder_cases/foreign-group-refusal-3-2": {
+  "status": "agree",
+  "detail": ""
+ },
+ "management.json/decoder_cases/foreign-group-refusal-7-1": {
+  "status": "agree",
+  "detail": ""
+ },
+ "management.json/decoder_cases/foreign-group-success-code-with-error": {
+  "status": "agree",
+  "detail": ""
+ },
+ "management.json/decoder_cases/foreign-group-without-error": {
+  "status": "agree",
+  "detail": ""
+ },
+ "management.json/decoder_cases/foreign-group-zero-refusal-7-1": {
+  "status": "agree",
+  "detail": ""
+ },
  "management.json/decoder_cases/invalid-continuation-flag": {
   "status": "agree",
   "detail": ""

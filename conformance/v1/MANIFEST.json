@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "corpus": "lean-s7-conformance",
-  "corpus_version": "1.1.2",
+  "corpus_version": "1.2.0",
   "lean_s7_version": "0.4.0",
   "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
   "files": [
@@ -25,8 +25,8 @@
       "name": "management.json",
       "protocol": "classic S7 management codec conversations",
       "schema_version": 1,
-      "bytes": 73497,
-      "sha256": "5b1a4f21e33bc5f5e0216834c880173abdc49f7c223a6fcb09956ed0e54cd604",
+      "bytes": 75057,
+      "sha256": "951afcfef3290b6715ed1aa1a826b699a6cf16f3f90caf00b226a472bb1f3dcb",
       "generator": "lake exe lean-s7-conformance management"
     },
     {

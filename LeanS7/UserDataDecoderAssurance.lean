@@ -362,4 +362,74 @@ theorem decodeUserDataResponse_canonical (expectedReference : UInt16)
       ByteArray.extract_append_extract_of_le _ (by omega) (by omega),
       ByteArray.extract_append_extract_of_le _ (by omega) (by omega), ← hsize]
 
+set_option backward.split false in
+/-- What a reply of another function group must look like to be reported as a PLC
+    refusal (`userDataGroupMismatchError`): the type nibble is the response type,
+    the data section is exactly a four-byte item header whose return code is not the
+    0xff success code, and the error is reported at the parameter error-code offset
+    with a non-zero code. A success reply from another group, or one with payload
+    bytes, therefore never becomes a refusal: it stays a malformed response. -/
+theorem userDataGroupMismatchError_refusal (typeGroup : UInt8) (parameters data : ByteArray)
+    (offset : Nat) (message : String)
+    (h : userDataGroupMismatchError typeGroup parameters data = .remoteFailure offset message) :
+    UInt8.land typeGroup 0xf0 = userDataResponseType ∧ offset = jobHeaderSize + 10 ∧
+      ∃ hsize : data.size = 4, data[0] ≠ 0xff ∧
+        ∃ error : UInt16, error ≠ 0 ∧ message = s!"USER_DATA request failed with code {error}" := by
+  unfold userDataGroupMismatchError at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' (first | contradiction | split at h)
+  all_goals first | (cases h; done) | skip
+  rename_i error lastDataUnit returnCode payloadLength hfields hcond
+  injection h with hoffset hmessage
+  simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hcond
+  obtain ⟨⟨⟨⟨htype, _⟩, herror⟩, hreturn⟩, _⟩ := hcond
+  repeat' (first | contradiction | split at hfields)
+  rename_i _ _ _ _ _ _ _ _ _ x3 r3 e3 x4 r4 e4 x5 r5 e5 x6 r6 e6
+  simp only [Except.ok.injEq, Prod.mk.injEq] at hfields
+  obtain ⟨_, _, hrc, _⟩ := hfields
+  obtain ⟨_, d3, n3⟩ := Cursor.readUInt8_value _ _ _ e3
+  have o4 := read8_offset _ _ e4
+  have a4 := read8_data _ _ e4
+  have o5 := read16_offset _ _ e5
+  have a5 := read16_data _ _ e5
+  have f6 := finish_offset _ _ (by cases r6; exact e6)
+  rw [n3] at o4 a4
+  have hsize : data.size = 4 := by simp_all only
+  refine ⟨htype, hoffset.symm, hsize, ?_, error, herror, hmessage.symm⟩
+  simp only at d3
+  rw [d3, hrc]
+  exact hreturn
+
+private theorem encodeUserDataResponse_typeGroup (response : UserDataResponse) :
+    (encodeUserDataResponse response).extract 15 16 =
+      bytes #[UInt8.lor userDataResponseType response.group] := by
+  apply ByteArray.ext
+  simp [encodeUserDataResponse, ByteArray.data_extract, ByteArray.data_append, bytes, uint16BE,
+    Array.extract_append]
+
+private theorem clearedReserved_typeGroup (pdu : ByteArray) (h : 16 ≤ pdu.size) :
+    (pdu.extract 0 2 ++ bytes #[0, 0] ++ pdu.extract 4 pdu.size).extract 15 16 =
+      pdu.extract 15 16 := by
+  apply ByteArray.ext
+  simp [ByteArray.data_extract, ByteArray.data_append, bytes, Array.extract_append]
+  have h2 : min 2 pdu.size = 2 := by omega
+  have h16 : min 16 pdu.size = 16 := by omega
+  simp [h2, h16]
+
+/-- An accepted USER_DATA reply carries the response type and the requested function
+    group in its type/function-group byte (offset 15) on the wire. The `group` field of
+    the decoded response is set from the request, so this is the statement about the
+    packet: a reply of another group is never accepted, even when it is a refusal
+    (`userDataGroupMismatchError_refusal` covers what such a reply can become). -/
+theorem decodeUserDataResponse_wire_group (reference : UInt16)
+    (group subfunction : UInt8) (pdu : ByteArray) (response : UserDataResponse)
+    (h : decodeUserDataResponse reference group subfunction pdu = .ok response) :
+    pdu.extract 15 16 = bytes #[UInt8.lor userDataResponseType group] := by
+  have hc := congrArg (fun packet => packet.extract 15 16)
+    (decodeUserDataResponse_canonical reference group subfunction pdu response h)
+  have hs := decodeUserDataResponse_packet_size reference group subfunction pdu response h
+  simp only [encodeUserDataResponse_typeGroup,
+    (decodeUserDataResponse_correlation reference group subfunction pdu response h).2.1] at hc
+  rw [hc, clearedReserved_typeGroup pdu (by simp [jobHeaderSize] at hs; omega)]
+
 end LeanS7.S7
