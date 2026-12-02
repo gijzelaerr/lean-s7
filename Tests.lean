@@ -30,6 +30,7 @@ import LeanS7.CorrelationTests
 import LeanS7.RealDeviceTests
 import LeanS7.RealControllerTests
 import LeanS7.RealS7300CounterTimerTests
+import LeanS7.RealS7300UploadTests
 import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
@@ -990,6 +991,7 @@ def main : IO Unit := do
   RealDeviceTests.run
   RealControllerTests.run
   RealS7300CounterTimerTests.run
+  RealS7300UploadTests.run
   NativeRequestTests.run
   WriteProvenanceTests.run
   UserDataCompletionTests.run
