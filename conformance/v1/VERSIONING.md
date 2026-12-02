@@ -96,3 +96,7 @@ PyPI or npm data package is optional and not provided.
   element step gives 247), and their ids now describe the native Snap7 byte step that the
   controller showed to be wrong. For counter and timer cases `start_bytes` is the number;
   its values are unchanged.
+- **1.2.0 — refusals under another function group.** Six `foreign-group-*`
+  `decoder_cases` were added to `management.json`. No existing case changed. A CPU 1215C
+  at FW V4.0 refuses clock and block services under a function group other than the
+  request's ([report](../../reports/real-s7-1200-v4.0-2026-12-01.md)).

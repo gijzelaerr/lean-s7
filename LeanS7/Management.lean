@@ -150,6 +150,51 @@ def encodeClearPassword (reference : UInt16) : Except EncodeError ByteArray :=
     (userDataParameters securityGroup clearPasswordSubfunction 0 false)
     (bytes #[0x0a, 0, 0, 0])
 
+/-- The error reported for a USER_DATA response whose type/function-group byte does
+    not match the request. A response of another function group is never accepted.
+    Its parameter error code is reported as a PLC refusal only when the response
+    is a complete refusal that carries no data. That means the type nibble is the
+    response type, the continuation flag is 0, the error code is non-zero, and
+    the data section is exactly a four-byte item header with a return code other
+    than 0xff and a zero payload length. Anything else, including any success
+    reply from another group, stays the malformed-response error.
+
+    Why: a CPU 1215C DC/DC/Rly (6ES7 215-1HG40-0XB0) at FW V4.0 refused the
+    clock read (group 7), the block list (group 3, subfunction 1) and list
+    blocks of type (group 3, subfunction 2) with 0x8104, under type/group byte
+    0x84 (CPU functions) and subfunction 1 in one session and under 0x80 (group 0)
+    and subfunction 0xf0 in two other sessions, whatever the request was
+    (`reports/real-s7-1200-v4.0-2026-12-01.md`). In each capture these bytes equal
+    those of the preceding exchange in the session (an SZL read, or setup
+    communication with function 0xf0), so they say nothing about the refused
+    request. An S7-1200 at V4.7.4 and the
+    S7-1500s echo the request's group in the same refusal. The PDU reference
+    has already been checked against the request when this runs, so the reply
+    is correlated by reference even though its group and subfunction are not.
+    Any function group is allowed here: such a reply exposes no payload, only
+    the error code, so no data can be attributed to the wrong service. -/
+def userDataGroupMismatchError (typeGroup : UInt8) (parameters data : ByteArray) : DecodeError :=
+  let mismatch := DecodeError.invalidField (jobHeaderSize + 5)
+    "unexpected USER_DATA type or function group"
+  let refusal : Except DecodeError (UInt16 × UInt8 × UInt8 × UInt16) := do
+    let parameterCursor : Cursor := { data := parameters, offset := 9 }
+    let (lastDataUnit, parameterCursor) ← parameterCursor.readUInt8
+    let (error, parameterCursor) ← parameterCursor.readUInt16BE
+    parameterCursor.finish
+    let dataCursor : Cursor := { data }
+    let (returnCode, dataCursor) ← dataCursor.readUInt8
+    let (_, dataCursor) ← dataCursor.readUInt8
+    let (payloadLength, dataCursor) ← dataCursor.readUInt16BE
+    dataCursor.finish
+    return (error, lastDataUnit, returnCode, payloadLength)
+  match refusal with
+  | .ok (error, lastDataUnit, returnCode, payloadLength) =>
+    if UInt8.land typeGroup 0xf0 == userDataResponseType && lastDataUnit == 0 &&
+        error != 0 && returnCode != 0xff && payloadLength == 0 then
+      .remoteFailure (jobHeaderSize + 10) s!"USER_DATA request failed with code {error}"
+    else mismatch
+  | .error _ => mismatch
+
 def decodeUserDataResponse (expectedReference : UInt16) (expectedGroup expectedSubfunction : UInt8)
     (pdu : ByteArray) : Except DecodeError UserDataResponse := do
   let cursor : Cursor := { data := pdu }
@@ -185,7 +230,7 @@ def decodeUserDataResponse (expectedReference : UInt16) (expectedGroup expectedS
     throw (.invalidField (jobHeaderSize + 4) "invalid USER_DATA response method")
   let (typeGroup, parameterCursor) ← parameterCursor.readUInt8
   if UInt8.land typeGroup 0xf0 != userDataResponseType || UInt8.land typeGroup 0x0f != expectedGroup then
-    throw (.invalidField (jobHeaderSize + 5) "unexpected USER_DATA type or function group")
+    throw (userDataGroupMismatchError typeGroup parameters data)
   let (subfunction, parameterCursor) ← parameterCursor.readUInt8
   if subfunction != expectedSubfunction then
     throw (.invalidField (jobHeaderSize + 6) "unexpected USER_DATA subfunction")

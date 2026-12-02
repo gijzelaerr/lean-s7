@@ -515,6 +515,30 @@
   "status": "gap",
   "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
  },
+ "management.json/decoder_cases/foreign-group-refusal-3-1": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
+ "management.json/decoder_cases/foreign-group-refusal-3-2": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
+ "management.json/decoder_cases/foreign-group-refusal-7-1": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
+ "management.json/decoder_cases/foreign-group-success-code-with-error": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
+ "management.json/decoder_cases/foreign-group-without-error": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
+ "management.json/decoder_cases/foreign-group-zero-refusal-7-1": {
+  "status": "gap",
+  "detail": "this python-snap7 has no S7Protocol.check_userdata_response"
+ },
  "management.json/decoder_cases/invalid-continuation-flag": {
   "status": "gap",
   "detail": "this python-snap7 has no S7Protocol.check_userdata_response"

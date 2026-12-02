@@ -36,13 +36,22 @@ def decode(pdu: bytes, reference: int, group: int, subfunction: int) -> dict:
     ):
         return reject()
     parameters = pdu[10:22]
-    if (
-        parameters[:5] != b"\0\x01\x12\x08\x12"
-        or parameters[5] >> 4 != 8
-        or parameters[5] & 15 != group
-        or parameters[6] != subfunction
-        or parameters[9] not in (0, 1)
-    ):
+    if parameters[:5] != b"\0\x01\x12\x08\x12" or parameters[5] >> 4 != 8:
+        return reject()
+    if parameters[5] & 15 != group:
+        # A reply of another function group is never accepted. It is a PLC refusal
+        # only when complete, with a non-zero error code and an empty item whose
+        # return code is not 0xff (a CPU 1215C FW V4.0 refuses group 3 and 7
+        # requests under group 4).
+        refusal = (
+            parameters[9] == 0
+            and int.from_bytes(parameters[10:12], "big") != 0
+            and len(pdu) == 26
+            and pdu[22] != 255
+            and pdu[24:26] == b"\0\0"
+        )
+        return reject("plc-rejected" if refusal else "protocol")
+    if parameters[6] != subfunction or parameters[9] not in (0, 1):
         return reject()
     if int.from_bytes(parameters[10:12], "big"):
         return reject("plc-rejected")

@@ -354,7 +354,7 @@ Optional checks need extra tools and are not part of the library.
 | Checked theorems | `lake exe lean-s7-axioms` | Every theorem (1,437) uses only standard axioms; every theorem the docs cite exists. | [completeness matrix](docs/COMPLETENESS.md) |
 | Conformance corpus | `lake exe lean-s7-conformance ...`, [release](https://github.com/gijzelaerr/lean-s7/releases/tag/corpus-v1-1.1.0) | Versioned, language-neutral vectors generated from the Lean model. | [corpus README](conformance/v1/README.md) |
 | Emulator, peers, native Snap7 | `python integration/run.py` (also on Windows) | The client against python-snap7's emulator, scripted fault peers and the official native Snap7 server. | [native interop](reports/native-interop-2026-09-24.md) |
-| python-snap7 differential | `python integration/python_snap7_consumer.py` | 584 corpus cases (every array; 113 added for conversations, continuations and operations) against python-snap7; a reviewed baseline per version. | [3.5.0](reports/python-snap7-3.5.0-2026-11-19.md), [3.4.0](reports/python-snap7-3.4.0-2026-11-08.md), [3.3.1](reports/python-snap7-3.3.1-2026-11-02.md), [3.2.1](reports/python-snap7-3.2.1-2026-10-07.md), [fixes verified](reports/python-snap7-fixes-verified-2026-10-07.md) |
+| python-snap7 differential | `python integration/python_snap7_consumer.py` | 590 corpus cases (every array; 113 added for conversations, continuations and operations) against python-snap7; a reviewed baseline per version. | [3.5.0](reports/python-snap7-3.5.0-2026-11-19.md), [3.4.0](reports/python-snap7-3.4.0-2026-11-08.md), [3.3.1](reports/python-snap7-3.3.1-2026-11-02.md), [3.2.1](reports/python-snap7-3.2.1-2026-10-07.md), [fixes verified](reports/python-snap7-fixes-verified-2026-10-07.md) |
 | Native Snap7 client | `python integration/native_client_requests.py --library <native library> --check`, `python integration/native_client_chunks.py ... --check` | The official native client's recorded requests for 60 operations, their follow-up requests and the chunk sequences of multi-request transfers; the Lean encoders match 59 request vectors byte for byte. Found the follow-up method error, and that counters and timers advance chunk addresses differently across implementations; an S7-300 has since shown that the native client's byte step is wrong. | [request audit](reports/native-client-request-audit-2026-10-08.md), [sweep](reports/native-client-sweep-2026-10-10.md) |
 | Differential fuzzing | `lake build lean-s7-decode`, `python integration/python_snap7_fuzz.py` | Mutated PDUs: python-snap7 never decodes a different value from an input both accept. | [fuzzing](reports/python-snap7-fuzz-2026-10-07.md) |
 | Wireshark dissector | `python integration/wireshark_corpus.py` (needs `tshark`) | An independent decoder agrees on 73 accepted probes, with no disagreement. | [Wireshark](reports/wireshark-corpus-2026-10-07.md) |
@@ -555,7 +555,7 @@ state and unchanged sends/write progress on failed reconnects; 10,752 transition
 controls accompany them. The session artifact's JSON remains unchanged. These
 contracts describe the pure model, not a formal equivalence proof of Client IO.
 
-`conformance/v1/management.json` adds 180 management decoder cases and 16 generic
+`conformance/v1/management.json` adds 186 management decoder cases and 16 generic
 opaque-payload continuation histories. Run
 `python integration/management_conformance.py` or regenerate with
 `lake exe lean-s7-conformance management`. Tokens include repeated/wrapped zero;
