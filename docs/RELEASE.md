@@ -29,8 +29,11 @@ API parity are not release requirements for this profile.
 - No real Siemens controller family or firmware is qualified yet. Four S7-1200/1500
   CPUs have run the client on hardware
   ([report](../reports/real-controllers-2026-11-28.md)), which is evidence for the
-  services listed there, not a qualified profile. Counter/timer addressing and
-  controller-specific management semantics need independent captures or hardware.
+  services listed there, not a qualified profile. Counter/timer read addressing has
+  been observed on one S7-300 CPU with python-snap7
+  ([report](../reports/real-s7-300-counters-timers-2026-12-01.md)); lean-s7's own
+  counter/timer reads on hardware, counter/timer writes and controller-specific
+  management semantics still need independent captures or hardware.
   Read/write tests against the emulator are not evidence of physical controller
   behavior.
 - Retries are conservative by default. Explicit mutating retries can duplicate

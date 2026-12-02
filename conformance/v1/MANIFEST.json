@@ -41,8 +41,8 @@
       "name": "s7.json",
       "protocol": "classic S7 semantics",
       "schema_version": 1,
-      "bytes": 24689,
-      "sha256": "dc05ec5672b3e2e6b98da8a081c9c6f239f56a37c9ad262fc807cf5bd98725ce",
+      "bytes": 26047,
+      "sha256": "d6eea90a46bcd53e33caf1fa8110f2c3ec709bd9aeb5b58f0cae74f0e947a520",
       "generator": "lake exe lean-s7-conformance s7"
     },
     {

@@ -103,10 +103,15 @@ def runIntegration (host portString : String) (testReconnect : Bool := false) : 
     client.timersWrite 0 timerValue
     unless (← client.timersRead 0 2) == timerValue do
       throw <| IO.userError "timer write/read-back mismatch"
-    -- Counters and timers are transferred in one request only (gate H1: the chunk
-    -- address step for these areas is unresolved); longer transfers are rejected
-    -- before any IO and leave the connection usable.
+    -- Counters and timers are addressed by number. Reads may span several requests, each
+    -- starting at the previous number plus the elements already read; writes must still fit
+    -- one request and longer writes are rejected before any IO. The fixture holds the word
+    -- `n` in counter and timer `n` for numbers 1000 and up, so a wrong chunk step reads
+    -- the wrong words.
     let elements := large.extract 0 400
+    let numbered (first count : Nat) : ByteArray :=
+      (List.range count).foldl (init := ByteArray.empty) fun acc index =>
+        acc ++ uint16BE (UInt16.ofNat (first + index))
     for area in [S7.Area.counters, S7.Area.timers] do
       client.writeArea area 0 16 elements
       unless (← client.readArea area 0 16 200) == elements do
@@ -118,12 +123,15 @@ def runIntegration (host portString : String) (testReconnect : Bool := false) : 
         catch error => pure (classifyClientError error == .invalidInput)
       unless rejectedWrite do
         throw <| IO.userError "multi-request counter/timer write was not rejected"
-      let rejectedRead ← try
-        discard <| client.readArea area 0 16 500
-        pure false
-        catch error => pure (classifyClientError error == .invalidInput)
-      unless rejectedRead do
-        throw <| IO.userError "multi-request counter/timer read was not rejected"
+      unless (← client.readArea area 0 1001 1) == numbered 1001 1 do
+        throw <| IO.userError "odd counter/timer number read the wrong element"
+      unless (← client.readArea area 0 1001 600) == numbered 1001 600 do
+        throw <| IO.userError "chunked counter/timer read did not advance by elements"
+      match ← client.readMulti #[{ area, dbNumber := 0, start := 1001, count := 600 }] with
+      | #[.success payload] =>
+        unless payload == numbered 1001 600 do
+          throw <| IO.userError "chunked counter/timer multi-read did not advance by elements"
+      | _ => throw <| IO.userError "chunked counter/timer multi-read failed"
       unless (← client.isConnected) && (← client.readArea area 0 16 200) == elements do
         throw <| IO.userError "counter/timer rejection disturbed the connection"
     unless (← client.dbRead 1 512 0).isEmpty do

@@ -276,20 +276,29 @@ meanings and the limits of cross-implementation comparisons.
 `S7.decodeAreaRead_size` proves that a successful single-area response decode
 returns exactly the requested byte count. The internal read loop retains this
 proof in its return type and uses `Chunking.ReadAssembly` to preserve response
-order, advance byte offsets without gaps or overlap, and return exactly
+order, advance the start by the elements already read without gaps or overlap, and return exactly
 `count * elementSize` bytes for the completed plan. These assembly properties
 are included in the core assurance contract. They do not prove transport liveness
 or that a controller supplied the intended memory contents.
 
-The emulator fixture explicitly models Lean's direct counter/timer byte offsets;
-python-snap7 3.0.0's generic parser divides those addresses by eight. The
-counter/timer tests therefore validate single-request transfers under that model,
-not independent agreement on controller addressing.
+The emulator fixture maps counter or timer number `n` to byte `2n` of its memory area
+(python-snap7 3.0.0's generic parser instead divides the address by eight) and fills
+numbers from 1000 on with distinct words, so the integration test catches a chunked
+read that advances by the wrong step. It checks lean-s7 against that model; the model
+itself comes from one controller (below).
 
-Five additional generated address vectors pass offline dissection with Wireshark
-4.6.8. Run `python integration/addressing_conformance.py` with `tshark` installed.
-This independently checks packet interpretation; physical counter/timer indexing
-remains unresolved. See [the addressing evidence](reports/addressing-evidence-2026-09-09.md).
+Counter and timer addressing was checked on one physical controller: a CPU 315-2 DP
+(FW V2.0.8) answered address `n` with counter or timer `n`, odd numbers included, and
+a 256-counter read in three requests at addresses 0, 111 and 222 with exactly counters
+0 to 255 ([report](reports/real-s7-300-counters-timers-2026-12-01.md)). That run used
+python-snap7 3.6.0, and `lean-s7-cli read c|t` reproduced it on the same CPU.
+`MultiValidation.counterTimer_chunk_addresses` proves that the planned requests of a
+long counter or timer read cover exactly the numbers asked for, in order. That the IO
+loops send exactly those planned requests is not proved; `Client.readMulti` iterates the
+plan itself and the emulator test checks both read paths. The address
+vectors pass offline dissection with Wireshark; run
+`python integration/addressing_conformance.py` with `tshark` installed. See also
+[the addressing evidence](reports/addressing-evidence-2026-09-09.md).
 
 The write loop carries a proof that its remaining plan ends exactly at the
 payload boundary and uses bounded slices of the original payload. The
@@ -310,6 +319,8 @@ lake build lean-s7-cli
 lake exe lean-s7-cli --host 192.0.2.10 --slot 2 info
 lake exe lean-s7-cli --host 192.0.2.10 read db 1 0 16          # hex bytes
 lake exe lean-s7-cli --host 192.0.2.10 read db 1 4 --as real   # typed value
+lake exe lean-s7-cli --host 192.0.2.10 read c 0 256             # counters C0..C255
+lake exe lean-s7-cli --host 192.0.2.10 read t 7 1               # timer T7
 lake exe lean-s7-cli --host 192.0.2.10 blocks info db 1
 lake exe lean-s7-cli --host 192.0.2.10 --allow-write write db 1 0 --as i16 -2
 ```
@@ -317,7 +328,11 @@ lake exe lean-s7-cli --host 192.0.2.10 --allow-write write db 1 0 --as i16 -2
 It is read-only by default: `write`, `cpu stop|hot-start|cold-start` and
 `blocks delete` are refused locally, before any connection, unless `--allow-write` is
 given. Typed values are big-endian DB values (`u8 i8 u16 i16 u32 i32 u64 i64 real
-lreal bit:N`; typed writes support the integer types). Errors print `error: ...`
+lreal bit:N`; typed writes support the integer types). `read c|t START COUNT` reads counters
+or timers by number and prints one line each: the name, the raw word in hex and the decoded
+value (the BCD count for a counter; for a timer the S5TIME value in milliseconds with its
+count and time base, e.g. `T111 2111 111000 ms (111 x 1000 ms)`); a word with a non-BCD
+digit prints `not BCD`. Counters and timers cannot be written with the tool. Errors print `error: ...`
 and exit with status 1. `--slot` defaults to 2, the CPU slot of an S7-300/400; S7-1200 and
 S7-1500 CPUs are in slot 1. Those CPUs answer a connection for the wrong slot with a
 TCP reset, so a failed connection without `--slot 1` also prints a hint. Clock setting, uploads and downloads are not exposed.
@@ -339,11 +354,12 @@ Optional checks need extra tools and are not part of the library.
 | Checked theorems | `lake exe lean-s7-axioms` | Every theorem (1,437) uses only standard axioms; every theorem the docs cite exists. | [completeness matrix](docs/COMPLETENESS.md) |
 | Conformance corpus | `lake exe lean-s7-conformance ...`, [release](https://github.com/gijzelaerr/lean-s7/releases/tag/corpus-v1-1.1.0) | Versioned, language-neutral vectors generated from the Lean model. | [corpus README](conformance/v1/README.md) |
 | Emulator, peers, native Snap7 | `python integration/run.py` (also on Windows) | The client against python-snap7's emulator, scripted fault peers and the official native Snap7 server. | [native interop](reports/native-interop-2026-09-24.md) |
-| python-snap7 differential | `python integration/python_snap7_consumer.py` | 580 corpus cases (every array; 113 added for conversations, continuations and operations) against python-snap7; a reviewed baseline per version. | [3.5.0](reports/python-snap7-3.5.0-2026-11-19.md), [3.4.0](reports/python-snap7-3.4.0-2026-11-08.md), [3.3.1](reports/python-snap7-3.3.1-2026-11-02.md), [3.2.1](reports/python-snap7-3.2.1-2026-10-07.md), [fixes verified](reports/python-snap7-fixes-verified-2026-10-07.md) |
-| Native Snap7 client | `python integration/native_client_requests.py --library <native library> --check`, `python integration/native_client_chunks.py ... --check` | The official native client's recorded requests for 60 operations, their follow-up requests and the chunk sequences of multi-request transfers; the Lean encoders match 59 request vectors byte for byte. Found the follow-up method error, and that counters and timers advance chunk addresses differently across implementations (such transfers are rejected). | [request audit](reports/native-client-request-audit-2026-10-08.md), [sweep](reports/native-client-sweep-2026-10-10.md) |
+| python-snap7 differential | `python integration/python_snap7_consumer.py` | 590 corpus cases (every array; 113 added for conversations, continuations and operations) against python-snap7; a reviewed baseline per version. | [3.5.0](reports/python-snap7-3.5.0-2026-11-19.md), [3.4.0](reports/python-snap7-3.4.0-2026-11-08.md), [3.3.1](reports/python-snap7-3.3.1-2026-11-02.md), [3.2.1](reports/python-snap7-3.2.1-2026-10-07.md), [fixes verified](reports/python-snap7-fixes-verified-2026-10-07.md) |
+| Native Snap7 client | `python integration/native_client_requests.py --library <native library> --check`, `python integration/native_client_chunks.py ... --check` | The official native client's recorded requests for 60 operations, their follow-up requests and the chunk sequences of multi-request transfers; the Lean encoders match 59 request vectors byte for byte. Found the follow-up method error, and that counters and timers advance chunk addresses differently across implementations; an S7-300 has since shown that the native client's byte step is wrong. | [request audit](reports/native-client-request-audit-2026-10-08.md), [sweep](reports/native-client-sweep-2026-10-10.md) |
 | Differential fuzzing | `lake build lean-s7-decode`, `python integration/python_snap7_fuzz.py` | Mutated PDUs: python-snap7 never decodes a different value from an input both accept. | [fuzzing](reports/python-snap7-fuzz-2026-10-07.md) |
 | Wireshark dissector | `python integration/wireshark_corpus.py` (needs `tshark`) | An independent decoder agrees on 73 accepted probes, with no disagreement. | [Wireshark](reports/wireshark-corpus-2026-10-07.md) |
 | Real controller captures | `python integration/real_captures.py` (downloads public captures) | 351 checks agree on five S7-300 captures and one block-upload trace; also run weekly in CI. | [real captures](reports/real-s7-300-captures-2026-10-07.md) |
+| Counters and timers on an S7-300 | Offline vectors in `lake exe lean-s7-tests` (`RealS7300CounterTimerTests`) | One CPU 315-2 DP: the address of a counter or timer is its number, odd numbers included; a long read advances by elements; numbers above 255 are refused. Read with python-snap7, reads only. | [counters and timers](reports/real-s7-300-counters-timers-2026-12-01.md) |
 
 Differences found this way were reported upstream and fixed in python-snap7 (see the
 reports). `lean-s7-cli` and `lean-s7-decode` are tools outside the library import graph.
@@ -383,11 +399,14 @@ def readBytes : IO ByteArray := do
 
 Large transfers are split automatically according to the negotiated PDU size.
 For DB, input, output, and marker operations, `start` and `size` are byte based.
-For timer and counter operations, `start` is a two-byte-aligned byte offset and
-`count` is the number of two-byte elements. A counter or timer transfer must fit one
-request (231 elements read and 226 written at PDU 480; 111 and 106 at PDU 240); longer ones
-are rejected as invalid input before any IO, because the address step between chunks for
-these areas is unresolved (gate H1; `MultiValidation.readFits_single_request`).
+For timer and counter operations, `start` is the first counter or timer number (any
+number, odd ones included, up to 0xFFFFFF; the CPU decides which exist) and `count` is the
+number of two-byte elements. Long counter and timer reads are split like other reads, each
+request starting at the previous number plus the elements already read
+(`MultiValidation.counterTimer_chunk_addresses`). A counter or timer write must still fit one
+request (226 elements at PDU 480, 106 at PDU 240); longer writes are rejected as invalid
+input before any IO, because no controller has been written to
+(`MultiValidation.writeFits_single_request`).
 
 Typed DB methods cover signed and unsigned 8-, 16-, 32-, and 64-bit integers,
 32-bit REAL, 64-bit LREAL, individual bits, S7 STRING, and S7 WSTRING. Bit

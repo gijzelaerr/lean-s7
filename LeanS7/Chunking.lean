@@ -84,13 +84,15 @@ namespace ReadAssembly
 def empty (elementSize : Nat) : ReadAssembly elementSize 0 :=
   ⟨ByteArray.empty, by simp⟩
 
-def nextStart (state : ReadAssembly elementSize consumed) (start : Nat) : Nat :=
-  start + state.data.size
+/-- The start of the next request, in elements: `start` counts elements in every area
+    (bytes for DB/I/Q/M, numbers for counters and timers), so the next request begins
+    `consumed` elements after the first, not `consumed * elementSize`. -/
+def nextStart (_state : ReadAssembly elementSize consumed) (start : Nat) : Nat :=
+  start + consumed
 
 /-- The next request begins immediately after the assembled prefix. -/
 theorem nextStart_eq (state : ReadAssembly elementSize consumed) (start : Nat) :
-    state.nextStart start = start + consumed * elementSize := by
-  simp [nextStart, state.size_eq]
+    state.nextStart start = start + consumed := rfl
 
 def append (state : ReadAssembly elementSize consumed)
     (chunk : { data : ByteArray // data.size = count * elementSize }) :
@@ -104,8 +106,8 @@ theorem append_data (state : ReadAssembly elementSize consumed)
 
 theorem append_nextStart (state : ReadAssembly elementSize consumed)
     (chunk : { data : ByteArray // data.size = count * elementSize }) (start : Nat) :
-    (state.append chunk).nextStart start = state.nextStart start + count * elementSize := by
-  simp [nextStart, append, chunk.property, Nat.add_assoc]
+    (state.append chunk).nextStart start = state.nextStart start + count := by
+  simp [nextStart, Nat.add_assoc]
 
 /-- Completing the generated plan yields exactly the requested byte count. -/
 theorem complete_size (total maximum elementSize : Nat) (hmaximum : maximum ≠ 0)

@@ -1087,7 +1087,15 @@
   "status": "gap",
   "detail": "python-snap7 keeps no per-chunk acknowledged/uncertain write record"
  },
+ "s7.json/address_cases/counter-element-step-247": {
+  "status": "agree",
+  "detail": ""
+ },
  "s7.json/address_cases/counter-next-chunk-478": {
+  "status": "agree",
+  "detail": ""
+ },
+ "s7.json/address_cases/counter-odd-111": {
   "status": "agree",
   "detail": ""
  },
@@ -1099,7 +1107,15 @@
   "status": "agree",
   "detail": ""
  },
+ "s7.json/address_cases/timer-element-step-247": {
+  "status": "agree",
+  "detail": ""
+ },
  "s7.json/address_cases/timer-next-chunk-478": {
+  "status": "agree",
+  "detail": ""
+ },
+ "s7.json/address_cases/timer-odd-111": {
   "status": "agree",
   "detail": ""
  },

@@ -85,3 +85,18 @@ PyPI or npm data package is optional and not provided.
   and the only known consumers are this repository's own checks. A consumer that compares
   follow-up request bytes must update to 1.1.0; one that does not compare them is
   unaffected.
+- **1.2.0 — counter/timer element step.** Four `s7.json` `address_cases` were added:
+  `counter-odd-111`, `timer-odd-111`, `counter-element-step-247` and
+  `timer-element-step-247`. No existing case changed. A CPU 315-2 DP showed that the
+  address of a counter or timer is its number, odd numbers included, and that a long read
+  advances by the elements transferred
+  ([report](../../reports/real-s7-300-counters-timers-2026-12-01.md)). The existing
+  `counter-next-chunk-478` and `timer-next-chunk-478` cases keep their ids and bytes: they
+  are still correct encodings of number 478, but 478 is not the next chunk start (the
+  element step gives 247), and their ids now describe the native Snap7 byte step that the
+  controller showed to be wrong. For counter and timer cases `start_bytes` is the number;
+  its values are unchanged.
+- **1.2.0 — refusals under another function group.** Six `foreign-group-*`
+  `decoder_cases` were added to `management.json`. No existing case changed. A CPU 1215C
+  at FW V4.0 refuses clock and block services under a function group other than the
+  request's ([report](../../reports/real-s7-1200-v4.0-2026-12-01.md)).

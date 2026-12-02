@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from snap7.server import Server
+from run import MultiItemServer
 from snap7.type import SrvArea
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,9 +66,21 @@ def main() -> int:
         return 1
     database = bytearray(64)
     database[0:8] = bytes([0x12, 0x34, 0xFF, 0xFE, 0x40, 0x49, 0x0F, 0xDB])
-    server = Server()
+    # Counter n holds C#n and timer n holds S5T#n s (BCD, time base 1 s), like the
+    # CPU 315-2 DP of reports/real-s7-300-counters-timers-2026-12-01.md; counter 300 holds
+    # a word with a non-BCD digit.
+    counters = bytearray(1024)
+    timers = bytearray(1024)
+    for number in range(256):
+        bcd = int(f"{number:03d}", 16)
+        counters[2 * number : 2 * number + 2] = bcd.to_bytes(2, "big")
+        timers[2 * number : 2 * number + 2] = (0x2000 | bcd).to_bytes(2, "big")
+    counters[600:602] = b"\x0a\x00"
+    server = MultiItemServer()
     server.register_area(SrvArea.DB, 1, database)
     server.register_area(SrvArea.MK, 0, bytearray(16))
+    server.register_area(SrvArea.CT, 0, counters)
+    server.register_area(SrvArea.TM, 0, timers)
     port = free_port()
     server.start(tcp_port=port)
     try:
@@ -89,6 +101,40 @@ def main() -> int:
         expect(result.stdout.strip() == "-2", "signed typed read", result)
         result = run(port, "read", "db", "1", "4", "--as", "real")
         expect(result.stdout.strip().startswith("3.14159"), "real typed read", result)
+
+        # Counters and timers by number: odd starts, and a read longer than one request
+        # (231 elements at PDU 480) that must advance by elements, not bytes.
+        result = run(port, "read", "c", "1", "240")
+        lines = result.stdout.strip().splitlines()
+        expect(
+            result.returncode == 0
+            and len(lines) == 240
+            and lines[0] == "C1 0001 1"
+            and lines[110] == "C111 0111 111"
+            and lines[230] == "C231 0231 231"
+            and lines[231] == "C232 0232 232"
+            and lines[239] == "C240 0240 240",
+            "counter read",
+            result,
+        )
+        result = run(port, "read", "t", "7", "1")
+        expect(
+            result.returncode == 0
+            and result.stdout.strip() == "T7 2007 7000 ms (7 x 1000 ms)",
+            "timer read",
+            result,
+        )
+        result = run(port, "read", "c", "300", "1")
+        expect(result.stdout.strip() == "C300 0a00 not BCD", "non-BCD counter", result)
+        result = run(port, "--allow-write", "write", "c", "1", "0001")
+        expect(
+            result.returncode != 0 and "unknown area" in result.stderr,
+            "counter writes are not offered",
+            result,
+        )
+        expect(
+            counters[2:4] == b"\x00\x01", "refused counter write left memory unchanged"
+        )
 
         # Every mutating command is refused locally, before any controller access.
         for command in (
@@ -133,6 +179,8 @@ def main() -> int:
             ("read", "db", "1", "0", "--as", "nonsense"),
             ("read", "zz", "0", "1"),
             ("read", "db", "1", "x", "1"),
+            ("read", "c", "0"),
+            ("read", "t", "0", "x"),
             ("blocks", "info", "xx", "1"),
         ):
             result = run(port, *bad)

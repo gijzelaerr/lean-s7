@@ -89,10 +89,11 @@ class MultiItemServer(Server):
     def _parse_address_specification(self, addr_spec: bytes) -> dict:
         spec = super()._parse_address_specification(addr_spec)
         if spec and spec["word_len"] in (S7WordLen.TIMER, S7WordLen.COUNTER):
-            # Model-fixture convention: Lean uses direct byte offsets here.
-            # The pinned emulator divides these by eight like DB bit addresses.
-            # This override tests assembly, not independent PLC compatibility.
-            spec["start"] = int.from_bytes(addr_spec[9:12], "big")
+            # The address field of a counter or timer is its number (a CPU 315-2 DP
+            # returned counter n for address n, odd n included); each one is a two-byte
+            # word, so number n lives at byte 2n of the fixture's memory area. The
+            # pinned emulator instead divides the field by eight like a bit address.
+            spec["start"] = int.from_bytes(addr_spec[9:12], "big") * 2
         return spec
 
     @staticmethod
@@ -1636,9 +1637,14 @@ def main() -> None:
         (SrvArea.PE, 0): bytearray(256),
         (SrvArea.PA, 0): bytearray(256),
         (SrvArea.MK, 0): bytearray(256),
-        (SrvArea.CT, 0): bytearray(2048),
-        (SrvArea.TM, 0): bytearray(2048),
+        (SrvArea.CT, 0): bytearray(4096),
+        (SrvArea.TM, 0): bytearray(4096),
     }
+    # Counter and timer n (n >= 1000) hold the word n, so a chunked read that advances by
+    # the wrong step returns the wrong words.
+    for area in (SrvArea.CT, SrvArea.TM):
+        for number in range(1000, 2048):
+            areas[(area, 0)][2 * number : 2 * number + 2] = number.to_bytes(2, "big")
     areas[(SrvArea.DB, 1)][:4] = b"\xaa\xbb\xcc\xdd"
     areas[(SrvArea.PE, 0)][:4] = b"\x11\x12\x13\x14"
     server = MultiItemServer()
@@ -1656,15 +1662,16 @@ def main() -> None:
             cwd=root,
             check=True,
         )
-        # Counter/timer writes must fit one request: the 400-byte write lands, the
-        # rejected 1,000-byte write is refused before IO and changes nothing.
+        # Counter/timer writes must fit one request: the 200-element write to numbers
+        # 16..215 lands at bytes 32..431, the rejected 500-element write is refused
+        # before IO and changes nothing.
         expected_elements = bytes((index * 37 + 11) % 256 for index in range(400))
         for area in (SrvArea.CT, SrvArea.TM):
-            if areas[(area, 0)][16:416] != expected_elements:
+            if areas[(area, 0)][32:432] != expected_elements:
                 raise AssertionError(
                     "single-request write did not preserve source bytes at the destination"
                 )
-            if any(areas[(area, 0)][416:]):
+            if any(areas[(area, 0)][432:2000]):
                 raise AssertionError(
                     "counter/timer write modified bytes beyond the payload"
                 )

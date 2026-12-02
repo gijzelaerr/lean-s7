@@ -183,18 +183,27 @@ chunk plan used by this model, not the only protocol-valid partition.
 ## Address cases
 
 `address_cases` contains complete TPKT/COTP/S7 read-request packets. `start_bytes`
-is Lean's API offset; `wire_address` is the literal 24-bit address field.
-The five vectors contrast DB byte 16 with counter/timer starts 16 and 478.
+is Lean's API start; `wire_address` is the literal 24-bit address field. Despite the
+field name, the start of a counter or timer case is its number, which is also its
+address (for DB cases it is a byte offset, sent as a bit address).
+The nine vectors contrast DB byte 16 with counter/timer numbers 16, 478, 111 and 247.
 Each requests two elements; these are isolated address checks, not a complete
-multi-packet transaction. The second offset also represents 16 + 231 * 2 in the
-native Snap7 chunk-start convention.
+multi-packet transaction.
+
+The `*-next-chunk-478` ids predate controller evidence: 478 is where the native Snap7
+client starts the second request of a 500-counter read from 16 at PDU 480 (16 + 231 * 2,
+a byte step). A CPU 315-2 DP has since shown that a long counter or timer read advances by
+elements ([report](../../reports/real-s7-300-counters-timers-2026-12-01.md)), so the
+second request starts at 16 + 231 = 247 (`*-element-step-247`). The 478 packets remain
+correct encodings of number 478 and are kept because case ids are stable. `*-odd-111`
+encodes an odd number, which the same CPU answered with exactly that counter or timer.
 
 Run `python integration/addressing_conformance.py` with `tshark` installed to
 dissect synthetic Ethernet/IPv4/TCP envelopes offline. The runner checks the raw
 address and Wireshark's number-versus-byte interpretation, records its version,
 and exits nonzero for mismatches. It does not use the python-snap7 emulator or
 contact controllers. The separate `s7_conformance.py` checks response,
-USER_DATA, upload, request, chunk, and write cases; it does not run these five address
+USER_DATA, upload, request, chunk, and write cases; it does not run these nine address
 cases.
 
 Native Snap7 source agrees with the direct counter/timer address encoding.

@@ -125,8 +125,6 @@ structure CoreProtocolAssurance : Prop where
       range.count ≠ 0 ∧
       range.count ≤ S7.maxSectionSize ∧
       (range.area ≠ .dataBlocks → range.dbNumber = 0) ∧
-      (range.area.usesElementAddress →
-        range.start % range.area.elementSize = 0) ∧
       range.wireAddress ≤ 0xffffff ∧
       range.lastWireAddress ≤ 0xffffff
   memoryAddressSize : ∀ range packet,
@@ -200,7 +198,7 @@ structure CoreProtocolAssurance : Prop where
   readAssemblyNextStart : ∀ elementSize consumed count
       (state : Chunking.ReadAssembly elementSize consumed)
       (chunk : { data : ByteArray // data.size = count * elementSize }) start,
-    (state.append chunk).nextStart start = state.nextStart start + count * elementSize
+    (state.append chunk).nextStart start = state.nextStart start + count
   readAssemblyCompleteSize : ∀ total maximum elementSize,
     maximum ≠ 0 →
       ∀ state : Chunking.ReadAssembly elementSize (0 + (Chunking.counts total maximum).sum),
