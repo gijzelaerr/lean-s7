@@ -32,6 +32,10 @@ On the wire, for both clients:
   is `01` while more follows and `00` on the last fragment.
 - The end-upload reply is the bare function code `1f`. The CPU was still in RUN after python-snap7's
   uploads.
+- Later the same morning, after further sessions that also read the clock, the CP accepted TCP but
+  closed each new connection right after the COTP connection request. The owner's engineering software
+  could not reach the CPU either, and a power cycle fixed it. The cause is unknown; nothing here shows
+  that the uploads caused it or that they did not.
 
 ## MC7 and full upload
 
