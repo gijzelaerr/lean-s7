@@ -21,8 +21,11 @@ def explicitTheorems : List Name :=
    `LeanS7.Correlation.Gate.submit_not_next, `LeanS7.Correlation.Gate.submit_valid,
    `LeanS7.Correlation.Gate.finish_valid, `LeanS7.Correlation.Gate.pending_submit,
    `LeanS7.Correlation.Gate.pending_finish,
-   `LeanS7.Chunking.counts_single, `LeanS7.MultiValidation.readFits_single_request,
-   `LeanS7.MultiValidation.writeFits_single_request]
+   `LeanS7.Chunking.counts_single, `LeanS7.MultiValidation.writeFits_single_request,
+   `LeanS7.MultiValidation.chunkRanges_elements, `LeanS7.MultiValidation.chunkRanges_area,
+   `LeanS7.MultiValidation.chunkRanges_bounds,
+   `LeanS7.MultiValidation.counterTimer_chunk_addresses,
+   `LeanS7.S7.counterTimer_wire_interval, `LeanS7.Chunking.ReadAssembly.nextStart_eq]
 
 /-- Documentation files whose backticked theorem names are checked. -/
 def docFiles : List String := ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md"]

@@ -17,6 +17,8 @@ private def usage : String :=
     "read-only commands:",
     "  read db DB START (SIZE | --as TYPE)   read bytes or one typed value from a data block",
     "  read (i|q|m) START (SIZE | --as TYPE) read inputs, outputs or markers",
+    "  read (c|t) START COUNT                read COUNT counters or timers from number START:",
+    "                                        raw word, counter value or timer milliseconds",
     "  info                                  order code, CPU, CP and protection information",
     "  state                                 CPU operating state",
     "  clock                                 PLC date and time",
@@ -192,9 +194,40 @@ private def areaOf : String → Option S7.Area
   | "db" => some .dataBlocks
   | _ => none
 
+private def hex16 (word : UInt16) : String :=
+  toHex (Value.putUInt16 word)
+
+/-- One line per counter or timer: name, raw word in hex, decoded value. Timer words show
+    the S5TIME value and time base; a word with a non-BCD digit is shown as such. -/
+private def showCounterTimer (area : S7.Area) (start : Nat) (data : ByteArray) : IO Unit := do
+  let prefix_ := if area == .counters then "C" else "T"
+  for index in [0:data.size / 2] do
+    let word ← match Value.getUInt16 data (2 * index) with
+      | .ok word => pure word
+      | .error error => failWith s!"decode failed: {reprStr error}"
+    let decoded := if area == .counters then
+        match Value.counterValue word with
+        | some value => toString value
+        | none => "not BCD"
+      else
+        match Value.bcd3 word, Value.timerMilliseconds word with
+        | some value, some ms => s!"{ms} ms ({value} x {Value.timerBaseMs word} ms)"
+        | _, _ => "not BCD"
+    IO.println s!"{prefix_}{start + index} {hex16 word} {decoded}"
+
+/-- Read-only: counters and timers are not in `areaOf`, so `write c|t` stays unavailable. -/
+private def readCounterTimer (client : Client) (area : S7.Area) (startText countText : String) :
+    IO Unit := do
+  let start ← natArg "START" startText
+  let data ← client.readArea area 0 start (← natArg "COUNT" countText)
+  showCounterTimer area start data
+
 private def runCommand (client : Client) : List String → IO Unit
+  | ["read", "c", start, count] => readCounterTimer client .counters start count
+  | ["read", "t", start, count] => readCounterTimer client .timers start count
   | "read" :: areaText :: rest => do
-    let some area := areaOf areaText | failWith s!"unknown area '{areaText}' (use db i q m)"
+    let some area := areaOf areaText
+      | failWith s!"unknown area '{areaText}' (use db i q m, or c t START COUNT)"
     let (dbNumber, rest) ← if area == .dataBlocks then
         match rest with
         | db :: rest => pure ((← natArg "DB" db), rest)

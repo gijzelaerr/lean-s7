@@ -29,6 +29,7 @@ import LeanS7.RetryBudgetTests
 import LeanS7.CorrelationTests
 import LeanS7.RealDeviceTests
 import LeanS7.RealControllerTests
+import LeanS7.RealS7300CounterTimerTests
 import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
@@ -611,42 +612,62 @@ def testS7AreaVectors : IO Unit := do
   check (match S7.encodeAreaWrite 6 timerRange (bytes #[0]) with
     | .error (.invalidPayloadSize 1 4) => true | _ => false)
     "mis-sized timer payload was accepted"
+  -- Counters and timers are addressed by number, odd numbers included: counter 3 is
+  -- address 3 (a CPU 315-2 DP returned counter 111 for address 111).
   check (match S7.encodeAreaRead 6 { counterRange with start := 3 } with
-    | .error (.misalignedAddress 3 2) => true | _ => false)
-    "misaligned counter address was accepted"
+    | .ok request => request.extract 21 24 == bytes #[0x00, 0x00, 0x03] | _ => false)
+    "odd counter number was not sent as its own address"
+  check (match S7.encodeAreaRead 6 { counterRange with start := 0xffffff, count := 1 } with
+    | .ok _ => true | _ => false) "last addressable counter number rejected"
+  check (match S7.encodeAreaRead 6 { counterRange with start := 0xffffff, count := 2 } with
+    | .error (.addressTooLarge _) => true | _ => false)
+    "counter range past the 24-bit address field was accepted"
   check (match S7.encodeAreaRead 6 {
       area := .dataBlocks, dbNumber := 1, start := 0x200000, count := 1
     } with | .error (.addressTooLarge _) => true | _ => false)
     "out-of-range byte address was accepted"
 
 def testCounterTimerSingleRequest : IO Unit := do
-  -- Counter and timer transfers must fit one request (gate H1, see
-  -- `MultiValidation.singleRequestOnly`); other areas are chunked as before.
+  -- Counter and timer writes must fit one request (no controller write evidence, see
+  -- `MultiValidation.singleRequestOnly`); reads and the other areas are chunked.
   let rangeOf (area : S7.Area) (count : Nat) : S7.MemoryRange :=
     { area, dbNumber := if area == .dataBlocks then 1 else 0, start := 0, count }
   let accepted (result : Except S7.EncodeError Unit) : Bool :=
     match result with | .ok () => true | .error _ => false
-  for (pdu, readMax, writeMax) in [(480, 231, 226), (240, 111, 106), (240 + 8, 115, 110)] do
+  for (pdu, writeMax) in [(480, 226), (240, 106), (240 + 8, 110)] do
     for area in [S7.Area.counters, .timers] do
-      check (accepted (MultiValidation.readFits pdu (rangeOf area readMax)))
-        "counter/timer read at the single-request maximum rejected"
-      check (match MultiValidation.readFits pdu (rangeOf area (readMax + 1)) with
-        | .error (.counterTimerSpansRequests count maximum) => count == readMax + 1 && maximum == readMax
-        | _ => false) "multi-request counter/timer read accepted"
       check (accepted (MultiValidation.writeFits pdu (rangeOf area writeMax)))
         "counter/timer write at the single-request maximum rejected"
       check (match MultiValidation.writeFits pdu (rangeOf area (writeMax + 1)) with
         | .error (.counterTimerSpansRequests count maximum) => count == writeMax + 1 && maximum == writeMax
         | _ => false) "multi-request counter/timer write accepted"
     for area in [S7.Area.dataBlocks, .markers, .processInputs, .processOutputs] do
-      check (accepted (MultiValidation.readFits pdu (rangeOf area 100000)))
-        "byte-addressed read wrongly limited to one request"
       check (accepted (MultiValidation.writeFits pdu (rangeOf area 100000)))
         "byte-addressed write wrongly limited to one request"
   -- Batch write validation applies the same rule before any IO.
   let counters : S7.WriteItem := { range := rangeOf .counters 227, payload := bytes (Array.replicate 454 0) }
   check (match MultiValidation.writes 480 #[counters] with
     | .error (.counterTimerSpansRequests ..) => true | _ => false) "oversize counter batch write accepted"
+  -- A long counter or timer read is planned in element steps: 500 counters from 16 at
+  -- PDU 480 are requested at 16, 247 and 478 (not 16, 478 and 940), and an odd start works.
+  for area in [S7.Area.counters, .timers] do
+    let wide : S7.MemoryRange := { area, dbNumber := 0, start := 16, count := 500 }
+    let plan := MultiValidation.chunkRanges wide
+      (Chunking.counts 500 (MultiValidation.readMaximum 480 area))
+    check (plan.map (fun chunk => (chunk.wireAddress, chunk.count)) == [(16, 231), (247, 231), (478, 38)])
+      "counter/timer read chunks do not advance by elements"
+    let odd : S7.MemoryRange := { area, dbNumber := 0, start := 1001, count := 300 }
+    let plan := MultiValidation.chunkRanges odd
+      (Chunking.counts 300 (MultiValidation.readMaximum 240 area))
+    check (plan.map (fun chunk => (chunk.wireAddress, chunk.count)) == [(1001, 111), (1112, 111), (1223, 78)])
+      "odd-start counter/timer read chunks"
+  -- The byte areas are unchanged: 1,000 DB bytes from 10 at PDU 480 start at bit
+  -- addresses 80, 3,776 and 7,472, as before and as the native Snap7 client sends.
+  let dbRange : S7.MemoryRange := { area := .dataBlocks, dbNumber := 1, start := 10, count := 1000 }
+  let dbPlan := MultiValidation.chunkRanges dbRange
+    (Chunking.counts 1000 (MultiValidation.readMaximum 480 .dataBlocks))
+  check (dbPlan.map (fun chunk => (chunk.wireAddress, chunk.count)) == [(80, 462), (3776, 462), (7472, 76)])
+    "DB read chunks changed"
 
 def testValues : IO Unit := do
   let numeric := bytes #[
@@ -968,6 +989,7 @@ def main : IO Unit := do
   CorrelationTests.run
   RealDeviceTests.run
   RealControllerTests.run
+  RealS7300CounterTimerTests.run
   NativeRequestTests.run
   WriteProvenanceTests.run
   UserDataCompletionTests.run

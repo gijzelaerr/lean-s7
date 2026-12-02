@@ -17,12 +17,15 @@ def run : IO Unit := do
   require (rejected (MultiValidation.range { good with count := 0 })) "zero count"
   require (rejected (MultiValidation.range { good with start := 0x1fffff, count := 2 }))
     "byte address endpoint"
-  require (rejected (MultiValidation.range {
+  require (!rejected (MultiValidation.range {
     good with area := .timers, dbNumber := 0, start := 0xfffffe, count := 2
-  })) "element address endpoint"
+  })) "element address endpoint (timer numbers 0xfffffe and 0xffffff)"
   require (rejected (MultiValidation.range {
+    good with area := .timers, dbNumber := 0, start := 0xffffff, count := 2
+  })) "element address past the endpoint"
+  require (!rejected (MultiValidation.range {
     good with area := .timers, dbNumber := 0, start := 1
-  })) "misalignment"
+  })) "odd timer number"
   require (rejected (MultiValidation.writes 240 #[item, { item with payload := ByteArray.empty }]))
     "late payload"
   require (rejected (MultiValidation.writes 240 #[item, {

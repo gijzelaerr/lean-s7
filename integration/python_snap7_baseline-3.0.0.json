@@ -1063,9 +1063,17 @@
   "status": "gap",
   "detail": "python-snap7 keeps no per-chunk acknowledged/uncertain write record"
  },
+ "s7.json/address_cases/counter-element-step-247": {
+  "status": "disagree",
+  "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101c000200001c0007b8 corpus 320100000001000e00000401120a101c000200001c0000f7"
+ },
  "s7.json/address_cases/counter-next-chunk-478": {
   "status": "disagree",
   "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101c000200001c000ef0 corpus 320100000001000e00000401120a101c000200001c0001de"
+ },
+ "s7.json/address_cases/counter-odd-111": {
+  "status": "disagree",
+  "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101c000200001c000378 corpus 320100000001000e00000401120a101c000200001c00006f"
  },
  "s7.json/address_cases/counter-start-16": {
   "status": "disagree",
@@ -1075,9 +1083,17 @@
   "status": "agree",
   "detail": ""
  },
+ "s7.json/address_cases/timer-element-step-247": {
+  "status": "disagree",
+  "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101d000200001d0007b8 corpus 320100000001000e00000401120a101d000200001d0000f7"
+ },
  "s7.json/address_cases/timer-next-chunk-478": {
   "status": "disagree",
   "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101d000200001d000ef0 corpus 320100000001000e00000401120a101d000200001d0001de"
+ },
+ "s7.json/address_cases/timer-odd-111": {
+  "status": "disagree",
+  "detail": "differs at byte 22: python-snap7 320100000001000e00000401120a101d000200001d000378 corpus 320100000001000e00000401120a101d000200001d00006f"
  },
  "s7.json/address_cases/timer-start-16": {
   "status": "disagree",
