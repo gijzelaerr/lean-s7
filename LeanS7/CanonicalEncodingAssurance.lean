@@ -24,10 +24,16 @@ input with those bytes normalised. This module adds:
 * exact characterisations of further response decoders (`decodeEndUpload`,
   `decodeRequestDownloadAck`, `decodeUploadFragment`, `decodeSzlFirst`,
   `decodeSzl`, `decodePlcControl`);
+* the PDU type of the `validateResponse` context decoders (`…_ackData`) and the
+  injectivity of those whose result determines the sections (`decodeDbWrite_injective`
+  and others);
 * concrete witnesses (`…_not_injective`) of two distinct accepted inputs that decode
   to the same value, one for each decoder that accepts non-canonical input.
 
-No decoder is changed: real controllers may send the non-canonical forms. -/
+The decoders stay lenient where real controllers may send the non-canonical forms.
+The one exception, the PDU type of error-free job responses, was tightened to
+ACK_DATA because every real source examined sends exactly that
+(`reports/response-pdu-type-2026-12-04.md`). -/
 
 namespace LeanS7
 
@@ -567,8 +573,8 @@ private theorem eq_empty_of_size (data : ByteArray) (h : data.size = 0) :
 
 /-- Canonical form of an end-upload acknowledgement: the parameter section is the
     function code alone and the data section is empty. Every section byte is
-    determined; as for every `validateResponse` decoder, the PDU type (ACK or
-    ACK_DATA) is not checked. -/
+    determined; as for every `validateResponse` decoder, the PDU type is ACK_DATA
+    (`decodeEndUpload_ackData`). -/
 theorem decodeEndUpload_canonical (reference : UInt16) (response : Response)
     (h : decodeEndUpload reference response = .ok ()) :
     response.reference = reference ∧ response.errorClass = 0 ∧ response.errorCode = 0 ∧
@@ -589,7 +595,7 @@ theorem decodeEndUpload_canonical (reference : UInt16) (response : Response)
 
 /-- Canonical form of a request-download acknowledgement: the parameter section is
     the function code alone and the data section is empty. Every section byte is
-    determined; the PDU type (ACK or ACK_DATA) is not checked. -/
+    determined, and the PDU type is ACK_DATA (`decodeRequestDownloadAck_ackData`). -/
 theorem decodeRequestDownloadAck_canonical (reference : UInt16) (response : Response)
     (h : decodeRequestDownloadAck reference response = .ok ()) :
     response.reference = reference ∧ response.errorClass = 0 ∧ response.errorCode = 0 ∧
@@ -626,7 +632,7 @@ theorem decodePlcControl_canonical (reference : UInt16) (function : UInt8) (resp
     | (simp at h; done)
     | skip
   rename_i xv vv ev hsize hempty
-  obtain ⟨href, hclass, hcode, hp0, hfun⟩ := validateResponse_exact _ _ _ ev
+  obtain ⟨href, hclass, hcode, hp0, hfun⟩ := validateAcknowledgement_exact _ _ _ ev
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hsize
   simp only [Bool.not_eq_true', ByteArray.isEmpty, beq_eq_false_iff_ne, ne_eq,
     Decidable.not_not] at hempty
@@ -703,7 +709,8 @@ set_option maxRecDepth 4096 in
 /-- Canonical form of an upload fragment: the parameter section is the function code
     and the continuation flag (0 on the last fragment, 1 otherwise), and the data
     section is the fragment length, the `00 fb` marker and the fragment bytes. Every
-    section byte is determined; the PDU type (ACK or ACK_DATA) is not checked. -/
+    section byte is determined, and the PDU type is ACK_DATA
+    (`decodeUploadFragment_ackData`). -/
 theorem decodeUploadFragment_canonical (reference : UInt16) (response : Response)
     (fragment : UploadFragment)
     (h : decodeUploadFragment reference response = .ok fragment) :
@@ -747,6 +754,161 @@ theorem decodeUploadFragment_canonical (reference : UInt16) (response : Response
       ByteArray.extract_append_extract_of_le _ (by omega) (by omega),
       show 0 + 2 + 2 + vl.fst.toNat = response.data.size by omega,
       ByteArray.extract_zero_size]
+
+/-! ### PDU type of context-decoded responses
+
+`validateResponse` accepts only ACK_DATA once the error status is clear, so every
+context decoder built on it fixes the PDU type. PLC control (`decodePlcControl`) uses
+the lenient `validateAcknowledgement` instead and accepts both types
+(`S7.decodePlcControl_accepts_ack`). Together with the canonical forms
+above, a decoder whose result determines the sections is then injective on
+responses with a zero reserved word. -/
+
+/-- Lift `validateResponse_ackData` to a decoder that validates first. -/
+private theorem ackData_of_validated {α : Type} (response : Response) (reference : UInt16)
+    (function : UInt8) (rest : Except DecodeError α) (value : α)
+    (h : (validateResponse response reference function >>= fun _ => rest) = .ok value) :
+    response.pduType = ackDataType := by
+  cases hv : validateResponse response reference function with
+  | error e => simp [hv, bind, Except.bind] at h
+  | ok u => cases u; exact validateResponse_ackData _ _ _ hv
+
+theorem decodeDbWrite_ackData (reference : UInt16) (response : Response)
+    (h : decodeDbWrite reference response = .ok ()) : response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeAreaRead_ackData (reference : UInt16) (area : Area) (expectedSize : Nat)
+    (response : Response) (payload : ByteArray)
+    (h : decodeAreaRead reference area expectedSize response = .ok payload) :
+    response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeDbRead_ackData (reference : UInt16) (response : Response) (payload : ByteArray)
+    (h : decodeDbRead reference response = .ok payload) : response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeSetupCommunication_ackData (reference : UInt16) (response : Response)
+    (result : SetupCommunication) (h : decodeSetupCommunication reference response = .ok result) :
+    response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeStartUpload_ackData (reference : UInt16) (response : Response)
+    (result : StartUploadResponse) (h : decodeStartUpload reference response = .ok result) :
+    response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeUploadFragment_ackData (reference : UInt16) (response : Response)
+    (fragment : UploadFragment) (h : decodeUploadFragment reference response = .ok fragment) :
+    response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeEndUpload_ackData (reference : UInt16) (response : Response)
+    (h : decodeEndUpload reference response = .ok ()) : response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+theorem decodeRequestDownloadAck_ackData (reference : UInt16) (response : Response)
+    (h : decodeRequestDownloadAck reference response = .ok ()) :
+    response.pduType = ackDataType :=
+  ackData_of_validated _ _ _ _ _ h
+
+/-- Two accepted ACK_DATA PDUs with a zero reserved word whose decoded fields other
+    than the PDU type agree are the same bytes. -/
+theorem decodeResponse_ackData_injective (a b : ByteArray) (ra rb : Response)
+    (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (ta : ra.pduType = ackDataType) (tb : rb.pduType = ackDataType)
+    (href : ra.reference = rb.reference) (hclass : ra.errorClass = rb.errorClass)
+    (hcode : ra.errorCode = rb.errorCode) (hparams : ra.parameters = rb.parameters)
+    (hdata : ra.data = rb.data)
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  have hr : ra = rb := by
+    cases ra; cases rb
+    simp only at ta tb href hclass hcode hparams hdata
+    rw [ta, tb, href, hclass, hcode, hparams, hdata]
+  subst hr
+  have header (x : ByteArray) (hx : decodeResponse x = .ok ra)
+      (cx : x.extract 2 4 = bytes #[0, 0]) :
+      x.extract 0 4 = bytes #[protocolId, ra.pduType, 0, 0] := by
+    have hsize := congrArg ByteArray.size cx
+    simp only [ByteArray.size_extract, bytes_size, List.size_toArray, List.length_cons,
+      List.length_nil] at hsize
+    rw [← ByteArray.extract_append_extract_of_le x (show 0 ≤ 2 by omega) (show 2 ≤ 4 by omega),
+      decodeResponse_header x ra hx, cx]
+    rfl
+  exact decodeResponse_injective a b ra ha hb (header a ha ca) (header b hb cb)
+
+/-- A DB-write acknowledgement is unique: two accepted PDUs for the same reference
+    with a zero reserved word are the same bytes. -/
+theorem decodeDbWrite_injective (reference : UInt16) (a b : ByteArray) (ra rb : Response)
+    (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeDbWrite reference ra = .ok ()) (db : decodeDbWrite reference rb = .ok ())
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeDbWrite_canonical _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeDbWrite_canonical _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeDbWrite_ackData _ _ da)
+    (decodeDbWrite_ackData _ _ db) (r1.trans r2.symm) (c1.trans c2.symm) (e1.trans e2.symm)
+    (p1.trans p2.symm) (d1.trans d2.symm) ca cb
+
+/-- A DB read response is determined by the reference and the returned payload. -/
+theorem decodeDbRead_injective (reference : UInt16) (payload : ByteArray) (a b : ByteArray)
+    (ra rb : Response) (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeDbRead reference ra = .ok payload) (db : decodeDbRead reference rb = .ok payload)
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeDbRead_canonical _ _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeDbRead_canonical _ _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeDbRead_ackData _ _ _ da)
+    (decodeDbRead_ackData _ _ _ db) (r1.trans r2.symm) (c1.trans c2.symm) (e1.trans e2.symm)
+    (p1.trans p2.symm) (d1.trans d2.symm) ca cb
+
+/-- A multi-item write acknowledgement is determined by the reference, the item
+    count and the per-item results. -/
+theorem decodeAreaWriteMany_injective (reference : UInt16) (expectedCount : Nat)
+    (results : Array WriteItemResult) (a b : ByteArray) (ra rb : Response)
+    (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeAreaWriteMany reference expectedCount ra = .ok results)
+    (db : decodeAreaWriteMany reference expectedCount rb = .ok results)
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeAreaWriteMany_canonical _ _ _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeAreaWriteMany_canonical _ _ _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeAreaWriteMany_ackData _ _ _ _ da)
+    (decodeAreaWriteMany_ackData _ _ _ _ db) (r1.trans r2.symm) (c1.trans c2.symm)
+    (e1.trans e2.symm) (p1.trans p2.symm) (d1.trans d2.symm) ca cb
+
+/-- An end-upload acknowledgement is unique for its reference. -/
+theorem decodeEndUpload_injective (reference : UInt16) (a b : ByteArray) (ra rb : Response)
+    (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeEndUpload reference ra = .ok ()) (db : decodeEndUpload reference rb = .ok ())
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeEndUpload_canonical _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeEndUpload_canonical _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeEndUpload_ackData _ _ da)
+    (decodeEndUpload_ackData _ _ db) (r1.trans r2.symm) (c1.trans c2.symm) (e1.trans e2.symm)
+    (p1.trans p2.symm) (d1.trans d2.symm) ca cb
+
+/-- A request-download acknowledgement is unique for its reference. -/
+theorem decodeRequestDownloadAck_injective (reference : UInt16) (a b : ByteArray)
+    (ra rb : Response) (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeRequestDownloadAck reference ra = .ok ())
+    (db : decodeRequestDownloadAck reference rb = .ok ())
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeRequestDownloadAck_canonical _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeRequestDownloadAck_canonical _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeRequestDownloadAck_ackData _ _ da)
+    (decodeRequestDownloadAck_ackData _ _ db) (r1.trans r2.symm) (c1.trans c2.symm)
+    (e1.trans e2.symm) (p1.trans p2.symm) (d1.trans d2.symm) ca cb
+
+/-- An upload fragment response is determined by the reference and the decoded
+    fragment. -/
+theorem decodeUploadFragment_injective (reference : UInt16) (fragment : UploadFragment)
+    (a b : ByteArray) (ra rb : Response)
+    (ha : decodeResponse a = .ok ra) (hb : decodeResponse b = .ok rb)
+    (da : decodeUploadFragment reference ra = .ok fragment)
+    (db : decodeUploadFragment reference rb = .ok fragment)
+    (ca : a.extract 2 4 = bytes #[0, 0]) (cb : b.extract 2 4 = bytes #[0, 0]) : a = b := by
+  obtain ⟨r1, c1, e1, p1, d1⟩ := decodeUploadFragment_canonical _ _ _ da
+  obtain ⟨r2, c2, e2, p2, d2⟩ := decodeUploadFragment_canonical _ _ _ db
+  exact decodeResponse_ackData_injective a b ra rb ha hb (decodeUploadFragment_ackData _ _ _ da)
+    (decodeUploadFragment_ackData _ _ _ db) (r1.trans r2.symm) (c1.trans c2.symm)
+    (e1.trans e2.symm) (p1.trans p2.symm) (d1.trans d2.symm) ca cb
 
 end S7
 
@@ -829,16 +991,34 @@ theorem Protocol.decodeJob_not_injective :
         bytes #[3, 0x55, 0, 18, 2, 0xf0, 0x80, 0x32, 1, 0xab, 0xcd, 0, 7, 0, 1, 0, 0, 0xf0] := by
   decide +kernel
 
-/-- Every `validateResponse` context decoder accepts ACK (type 2) and ACK_DATA
-    (type 3) alike: here a DB write acknowledgement. The same holds for
-    `decodeDbRead`, `decodeAreaRead`, the multi-item decoders, setup communication,
-    and the upload, download and PLC-control decoders. -/
-theorem S7.decodeDbWrite_ack_type_not_injective :
-    through (S7.decodeDbWrite 7) (frame (response #[5, 1] #[0xff] (pduType := 2))) = some () ∧
+/-- No longer a witness: the `validateResponse` context decoders accept only
+    ACK_DATA (type 3) once the error status is clear, so the same DB write
+    acknowledgement sent as a plain ACK (type 2) is rejected, while a plain-ACK
+    refusal still reports the PLC error (`S7.decodeDbWrite_ack_refusal`). The general
+    statements are `S7.validateResponse_ackData` and `S7.decodeDbWrite_injective`. -/
+theorem S7.decodeDbWrite_rejects_ack :
+    through (S7.decodeDbWrite 7) (frame (response #[5, 1] #[0xff] (pduType := 2))) = none ∧
       through (S7.decodeDbWrite 7) (frame (response #[5, 1] #[0xff] (pduType := 3))) =
+        some () := by
+  decide +kernel
+
+/-- PLC control is the exception: it validates with `validateAcknowledgement`, so an
+    error-free stop acknowledgement is accepted as a plain ACK and as ACK_DATA. The
+    command has already run when the reply arrives, and the real evidence (two
+    ACK_DATA replies) is too thin to report a failure for the other type. -/
+theorem S7.decodePlcControl_accepts_ack :
+    through (S7.decodePlcControl 7 S7.stopFunction) (frame (response #[0x29] #[] (pduType := 2))) =
         some () ∧
-      frame (response #[5, 1] #[0xff] (pduType := 2)) ≠
-        frame (response #[5, 1] #[0xff] (pduType := 3)) := by
+      through (S7.decodePlcControl 7 S7.stopFunction)
+        (frame (response #[0x29] #[] (pduType := 3))) = some () := by
+  decide +kernel
+
+/-- A plain-ACK refusal without parameters (as real controllers send it) is still
+    rejected as a PLC error, not as a wrong PDU type. -/
+theorem S7.decodeDbWrite_ack_refusal :
+    (Protocol.decodeResponse (bytes #[3, 0, 0, 19, 2, 0xf0, 0x80,
+        0x32, 2, 0, 0, 0, 7, 0, 0, 0, 0, 0xd2, 0x0c]) >>= S7.decodeDbWrite 7) matches
+      .error (.remoteFailure 10 _) := by
   decide +kernel
 
 /-- Setup communication reads neither parameter byte 1 nor the data section. -/

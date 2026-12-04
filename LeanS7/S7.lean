@@ -660,11 +660,46 @@ theorem decodeResponse_canonical (pdu : ByteArray) (response : Response)
     ByteArray.extract_append_extract_of_le pdu (by omega) (by omega),
     show 0 + 1 + 1 + 2 + 2 + 2 + 2 + 1 + 1 + ve.fst.toNat + vf.fst.toNat = pdu.size by omega]
 
+/-- An accepted response starts with the S7 protocol ID and its own PDU type. -/
+theorem decodeResponse_header (pdu : ByteArray) (response : Response)
+    (h : decodeResponse pdu = .ok response) :
+    pdu.extract 0 2 = bytes #[protocolId, response.pduType] := by
+  simp only [decodeResponse, bind, Except.bind, pure, Except.pure] at h
+  repeat' (split at h)
+  all_goals first
+    | (exfalso; simp [throw, throwThe, MonadExceptOf.throw] at ‹throw _ = _›; done)
+    | (simp at h; done)
+    | skip
+  rename_i xa va ea hproto xb vb eb htype xc vc ec xd vd ed xe ve ee xf vf ef xg vg eg xh vh eh hlen xi vi ei xk vk ek xm vm em
+  obtain ⟨la, da, na⟩ := Cursor.readUInt8_value _ _ _ ea
+  rw [na] at eb
+  obtain ⟨lb, db, nb⟩ := Cursor.readUInt8_value _ _ _ eb
+  injection h with h
+  subst h
+  simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hproto
+  simp only at la lb da db ⊢
+  rw [ByteArray.extract_two pdu 0 (by omega)]
+  simp only [da, db, hproto]
+  rfl
+
+/-- Check that a decoded ACK or ACK_DATA response answers the job with `reference`
+    and `function`: the reference matches, the PLC reports no error, the PDU type is
+    ACK_DATA, and the parameter section starts with the function code.
+
+    The PDU type is checked only after the error status, so a refusal keeps
+    surfacing as `remoteFailure`. Every source examined (public captures of real
+    S7-300 controllers, the pinned S7-1200/1500 vectors, python-snap7's emulator and
+    native Snap7's server)
+    sends a plain ACK only for such refusals, with no parameters; every successful
+    reply to the jobs decoded here is ACK_DATA. -/
 def validateResponse (response : Response) (reference : UInt16) (function : UInt8) : Except DecodeError Unit := do
   if response.reference != reference then
     throw (.invalidField 4 s!"expected PDU reference {reference}, got {response.reference}")
   if response.errorClass != 0 || response.errorCode != 0 then
     throw (.remoteFailure 10 s!"PLC error {response.errorClass}:{response.errorCode}")
+  if response.pduType != ackDataType then
+    throw (.invalidField 1
+      s!"expected S7 ACK_DATA for an error-free job response, got PDU type {response.pduType}")
   let (actualFunction, _) ← ({ data := response.parameters } : Cursor).readUInt8
   if actualFunction != function then
     throw (.invalidField responseHeaderSize "unexpected S7 response function")
@@ -713,6 +748,33 @@ theorem validateResponse_error_free (response : Response)
           ite_eq_left (by simp [hclass])] at hvalidate
         contradiction
 
+/-- An error-free response whose PDU type is not ACK_DATA is rejected, with the
+    PDU-type offset, before its parameters are read. -/
+theorem validateResponse_rejects_pduType (response : Response)
+    (reference : UInt16) (function : UInt8)
+    (hreference : response.reference = reference)
+    (hclass : response.errorClass = 0) (hcode : response.errorCode = 0)
+    (htype : response.pduType ≠ ackDataType) :
+    validateResponse response reference function = .error (.invalidField 1
+      s!"expected S7 ACK_DATA for an error-free job response, got PDU type {response.pduType}") := by
+  rw [validateResponse, ite_eq_right (by simp [hreference]),
+    ite_eq_right (by simp [hclass, hcode]), ite_eq_left (by simpa using htype)]
+  rfl
+
+/-- Successful response validation proves that the response is an ACK_DATA PDU:
+    a plain ACK is accepted only as a refusal, which is rejected earlier. -/
+theorem validateResponse_ackData (response : Response)
+    (reference : UInt16) (function : UInt8)
+    (hvalidate : validateResponse response reference function = .ok ()) :
+    response.pduType = ackDataType := by
+  have hreference := validateResponse_reference_eq response reference function hvalidate
+  have herrors := validateResponse_error_free response reference function hvalidate
+  by_cases htype : response.pduType = ackDataType
+  · exact htype
+  · rw [validateResponse_rejects_pduType response reference function hreference herrors.1
+      herrors.2 htype] at hvalidate
+    contradiction
+
 /-- Successful response validation proves that the first parameter byte is the
     expected service discriminator. -/
 theorem validateResponse_function_eq (response : Response)
@@ -722,8 +784,9 @@ theorem validateResponse_function_eq (response : Response)
       .ok (function, cursor) := by
   have hreference := validateResponse_reference_eq response reference function hvalidate
   have herrors := validateResponse_error_free response reference function hvalidate
+  have htype := validateResponse_ackData response reference function hvalidate
   rw [validateResponse, ite_eq_right (by simp [hreference]),
-    ite_eq_right (by simp [herrors.1, herrors.2])] at hvalidate
+    ite_eq_right (by simp [herrors.1, herrors.2]), ite_eq_right (by simp [htype])] at hvalidate
   cases hread : Cursor.readUInt8 { data := response.parameters } with
   | error error =>
       rw [hread] at hvalidate
@@ -750,6 +813,31 @@ theorem validateResponse_exact (response : Response) (reference : UInt16) (funct
   obtain ⟨cursor, hread⟩ := validateResponse_function_eq _ _ _ h
   obtain ⟨hlt, hbyte, _⟩ := Cursor.readUInt8_value _ _ _ hread
   exact ⟨validateResponse_reference_eq _ _ _ h, herrorClass, herrorCode, hlt, hbyte⟩
+
+/-- Validate a job acknowledgement that may arrive as a plain ACK or as ACK_DATA:
+    the checks of `validateResponse` apart from the PDU type. PLC control (stop, hot
+    and cold start, compress, copy RAM to ROM, delete and insert block) uses it: those
+    jobs have already run when the reply arrives, and only two real replies (stop and
+    start, both ACK_DATA) back the stricter check, so an error-free plain ACK from an
+    untested controller must not report a failure for a command that took effect. -/
+def validateAcknowledgement (response : Response) (reference : UInt16) (function : UInt8) :
+    Except DecodeError Unit :=
+  validateResponse { response with pduType := ackDataType } reference function
+
+/-- A validated acknowledgement answers the request's reference with a clear error
+    class and code, and its parameter section starts with the expected function code. -/
+theorem validateAcknowledgement_exact (response : Response) (reference : UInt16)
+    (function : UInt8) (h : validateAcknowledgement response reference function = .ok ()) :
+    response.reference = reference ∧ response.errorClass = 0 ∧ response.errorCode = 0 ∧
+      ∃ hp : 0 < response.parameters.size, response.parameters[0] = function :=
+  validateResponse_exact { response with pduType := ackDataType } reference function h
+
+/-- `validateAcknowledgement` accepts a plain ACK and ACK_DATA alike: it does not
+    depend on the PDU type. -/
+theorem validateAcknowledgement_pduType (response : Response) (reference : UInt16)
+    (function : UInt8) (pduType : UInt8) :
+    validateAcknowledgement { response with pduType } reference function =
+      validateAcknowledgement response reference function := rfl
 
 /-- Check the protocol minimum needed by all supported S7 request and response
     headers before installing a negotiated PDU budget. -/
@@ -1746,6 +1834,40 @@ theorem decodeAreaReadMany_canonical (reference : UInt16) (ranges : Array Memory
   rw [hnd] at hfin
   simp only at hbytes hfin
   rwa [hfin, ByteArray.extract_zero_size] at hbytes
+
+/-- Item-parameter validation accepts only ACK_DATA responses. -/
+private theorem validateItemParameters_ackData (response : Response) (reference : UInt16)
+    (function : UInt8) (expectedCount : Nat)
+    (h : validateItemParameters response reference function expectedCount = .ok ()) :
+    response.pduType = ackDataType := by
+  cases hv : validateResponse response reference function with
+  | error e => simp [validateItemParameters, hv, bind, Except.bind] at h
+  | ok u => cases u; exact validateResponse_ackData _ _ _ hv
+
+/-- An accepted multi-item write acknowledgement is an ACK_DATA PDU. -/
+theorem decodeAreaWriteMany_ackData (reference : UInt16) (expectedCount : Nat)
+    (response : Response) (results : Array WriteItemResult)
+    (h : decodeAreaWriteMany reference expectedCount response = .ok results) :
+    response.pduType = ackDataType := by
+  have hparams : validateItemParameters response reference writeFunction expectedCount = .ok () := by
+    unfold decodeAreaWriteMany at h
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw] at h
+    repeat' (first | contradiction | split at h)
+    assumption
+  exact validateItemParameters_ackData _ _ _ _ hparams
+
+/-- An accepted multi-item read response is an ACK_DATA PDU. -/
+theorem decodeAreaReadMany_ackData (reference : UInt16) (ranges : Array MemoryRange)
+    (response : Response) (results : Array ReadItemResult)
+    (h : decodeAreaReadMany reference ranges response = .ok results) :
+    response.pduType = ackDataType := by
+  unfold decodeAreaReadMany at h
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw] at h
+  repeat' (first | contradiction | split at h)
+  rename_i xv vv ev xr vr er xf vf ef
+  exact validateItemParameters_ackData _ _ _ _ ev
 
 theorem decodeAreaWriteMany_size (reference : UInt16) (expectedCount : Nat)
     (response : Response) (results : Array WriteItemResult)

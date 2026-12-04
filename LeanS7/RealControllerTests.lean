@@ -95,6 +95,15 @@ private def refusalCode (reference : UInt16) (group subfunction : UInt8) (reply 
     (message.dropPrefix? "USER_DATA request failed with code ").map (·.toString)
   | _ => none
 
+/-- The same PDU sent as a plain ACK (PDU type 2) instead of ACK_DATA. -/
+private def asAck (text : String) : ByteArray := (hex text).set! 1 S7.ackType
+
+/-- The decoder rejected the response for its PDU type (offset 1). -/
+private def rejectsPduType {α : Type} (result : Except DecodeError α) : Bool :=
+  match result with
+  | .error (.invalidField 1 _) => true
+  | _ => false
+
 private def pduLength (reply : String) : Option UInt16 :=
   match S7.decodeResponse (hex reply) with
   | .ok response =>
@@ -195,6 +204,15 @@ def run : IO Unit := do
   match S7.decodeResponse (hex dbWriteRefused) >>= S7.decodeDbWrite 0x0002 with
   | .ok _ => throw <| IO.userError "real controller vectors: refused write accepted"
   | .error _ => pure ()
+
+  -- These controllers answer every error-free job with ACK_DATA; the same replies sent
+  -- as a plain ACK are rejected for their PDU type.
+  require (rejectsPduType (S7.decodeResponse (asAck setupReply1211) >>=
+    S7.decodeSetupCommunication 0x0001)) "setup reply as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck dbReadReply) >>= S7.decodeDbRead 0x0002))
+    "DB read reply as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck dbWriteAck) >>= S7.decodeDbWrite 0x0002))
+    "write acknowledgement as ACK"
   IO.println "real controller vectors passed"
 
 end LeanS7.RealControllerTests

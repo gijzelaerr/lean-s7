@@ -119,8 +119,12 @@ the error bytes, and the precise `parameters` and `data` bytes as a function of
 the decoded value and the request context. Any genuine choice is an explicit
 disjunction or existential. With `S7.decodeResponse_canonical`, that fixes every
 byte of an accepted response except the named reserved bytes, the PDU type and
-those choices. These decoders call `validateResponse`, which never checks the PDU
-type, so ACK and ACK_DATA are both accepted.
+those choices. These decoders call `validateResponse`. It originally never checked
+the PDU type, so ACK and ACK_DATA were both accepted. Since 2026-12-04 it requires
+ACK_DATA once the error status is clear (`S7.validateResponse_ackData`), following
+the wire evidence in `reports/response-pdu-type-2026-12-04.md`, so the PDU type is
+fixed too. PLC control is the exception: `decodePlcControl` validates with
+`validateAcknowledgement` and still accepts both types.
 
 | Theorem | What an accepted response must be |
 | --- | --- |
