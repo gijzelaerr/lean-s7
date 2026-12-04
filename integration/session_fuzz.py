@@ -71,7 +71,7 @@ def reply(config: dict, rng: random.Random, mutation: int = 0) -> dict:
     elif mutation == 10:
         pdu[10:12] = b"\x81\x04"
     elif mutation == 11:
-        pdu[1] = 2  # The response decoder permits ACK and ACK_DATA alike.
+        pdu[1] = 2  # An error-free plain ACK is rejected; only ACK_DATA is accepted.
     elif mutation == 12:
         pdu[2:4] = b"\xaa\xbb"  # Reserved header bytes remain opaque.
     elif mutation == 13 and not config["write"]:

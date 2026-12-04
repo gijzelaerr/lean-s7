@@ -33,6 +33,15 @@ private def endUploadRequest : String := "320100000a00000800001f00000000000007"
 private def endUploadReply : String := "320300000a000001000000001f"
 private def startUploadRefused : String := "32020000150000000000d20c"
 
+-- Replies to CPU-control and request-download jobs: the PLC's request-download and
+-- insert-block (PI service 0x28) acknowledgements from `s7comm_downloading_block_db1`
+-- (frames 44 and 59), and the stop (0x29) and cold-start (0x28) acknowledgements from the
+-- CISA trace (frames 58 and 64). All are ACK_DATA.
+private def requestDownloadReply : String := "320300000e000001000000001a"
+private def insertBlockReply : String := "320300000f0000010000000028"
+private def stopReply : String := "320300001c0000010000000029"
+private def coldStartReply : String := "320300001f0000010000000028"
+
 private def require (value : Bool) (label : String) : IO Unit :=
   unless value do throw <| IO.userError s!"real device vectors: {label}"
 
@@ -44,6 +53,15 @@ private def hex (text : String) : ByteArray :=
     | high :: low :: rest, acc => go rest (acc.push (UInt8.ofNat (hexValue high * 16 + hexValue low)))
     | _, acc => acc
   go text.toList ByteArray.empty
+
+/-- The same PDU sent as a plain ACK (PDU type 2) instead of ACK_DATA. -/
+private def asAck (text : String) : ByteArray := (hex text).set! 1 S7.ackType
+
+/-- The decoder rejected the response for its PDU type (offset 1). -/
+private def rejectsPduType {α : Type} (result : Except DecodeError α) : Bool :=
+  match result with
+  | .error (.invalidField 1 _) => true
+  | _ => false
 
 private def sameBytes (result : Except S7.EncodeError ByteArray) (expected : String) : Bool :=
   match result with
@@ -140,6 +158,34 @@ def run : IO Unit := do
     | .ok _ => throw <| IO.userError "real device vectors: refused start-upload accepted"
     | .error _ => pure ()
   | .error _ => pure ()
+  -- That refusal is a plain ACK; it must stay a PLC error, not a PDU-type error.
+  require (match S7.decodeResponse (hex startUploadRefused) >>= S7.decodeStartUpload 0x1500 with
+    | .error (.remoteFailure 10 _) => true | _ => false) "plain-ACK refusal reports the PLC error"
+
+  -- The captured CPU-control and request-download acknowledgements are accepted.
+  require ((S7.decodeResponse (hex requestDownloadReply) >>=
+    S7.decodeRequestDownloadAck 0x0e00).toBool) "request-download acknowledgement"
+  require ((S7.decodeResponse (hex insertBlockReply) >>=
+    S7.decodePlcControl 0x0f00 S7.startFunction).toBool) "insert-block acknowledgement"
+  require ((S7.decodeResponse (hex stopReply) >>=
+    S7.decodePlcControl 0x1c00 S7.stopFunction).toBool) "stop acknowledgement"
+  require ((S7.decodeResponse (hex coldStartReply) >>=
+    S7.decodePlcControl 0x1f00 S7.startFunction).toBool) "cold-start acknowledgement"
+
+  -- An error-free reply is only accepted as ACK_DATA: the same captured replies sent as a
+  -- plain ACK are rejected for their PDU type.
+  require (rejectsPduType (S7.decodeResponse (asAck startUploadReply) >>=
+    S7.decodeStartUpload 0x0800)) "start-upload reply as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck uploadFragmentReply) >>=
+    S7.decodeUploadFragment 0x0900)) "upload fragment as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck endUploadReply) >>=
+    S7.decodeEndUpload 0x0a00)) "end-upload reply as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck requestDownloadReply) >>=
+    S7.decodeRequestDownloadAck 0x0e00)) "request-download acknowledgement as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck insertBlockReply) >>=
+    S7.decodePlcControl 0x0f00 S7.startFunction)) "insert-block acknowledgement as ACK"
+  require (rejectsPduType (S7.decodeResponse (asAck stopReply) >>=
+    S7.decodePlcControl 0x1c00 S7.stopFunction)) "stop acknowledgement as ACK"
   IO.println "real device vectors passed"
 
 end LeanS7.RealDeviceTests

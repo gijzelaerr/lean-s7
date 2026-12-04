@@ -6,9 +6,9 @@ These decoders read an already-framed `Response` (see `S7.decodeResponse_canonic
 in the context of the request that produced it. Each theorem pins the response's
 reference, error bytes, and exact parameter and data bytes as a function of the
 decoded value and the request context. Together with `S7.decodeResponse_canonical`,
-that fixes every byte of an accepted response except the reserved header word, the
-PDU type (`validateResponse` accepts ACK and ACK_DATA alike) and any choice a
-theorem states explicitly. -/
+that fixes every byte of an accepted response except the reserved header word and
+any choice a theorem states explicitly. The PDU type is fixed as well:
+`validateResponse` accepts only ACK_DATA (`validateResponse_ackData`). -/
 
 namespace LeanS7.S7
 

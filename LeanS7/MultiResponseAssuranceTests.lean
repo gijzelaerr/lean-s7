@@ -43,6 +43,21 @@ private def expectWrite (count : Nat) (data : ByteArray)
 /-- Ordered mixed-status responses, exact successful payload lengths, transport
     compatibility, truncation, count/parameter mismatch, and padding boundaries. -/
 def run : IO Unit := do
+  -- An error-free multi-item response is only accepted as ACK_DATA; as a plain ACK it is
+  -- rejected for its PDU type before any item is read.
+  let asAck (r : S7.Response) : S7.Response := { r with pduType := S7.ackType }
+  let pduTypeRejected {α : Type} (result : Except DecodeError α) : Bool :=
+    match result with | .error (.invalidField 1 _) => true | _ => false
+  check (pduTypeRejected (S7.decodeAreaWriteMany 7 1
+    (asAck (response S7.writeFunction 1 (bytes #[0xff]))))) "multi-write as ACK"
+  check (pduTypeRejected (S7.decodeAreaReadMany 7 #[range .dataBlocks 2]
+    (asAck (response S7.readFunction 1 (readRecord 0xff S7.byteTransportSize (payload 0 2) false)))))
+    "multi-read as ACK"
+  check (!rejected (S7.decodeAreaWriteMany 7 1 (response S7.writeFunction 1 (bytes #[0xff]))))
+    "multi-write as ACK_DATA"
+  check (!rejected (S7.decodeAreaReadMany 7 #[range .dataBlocks 2]
+    (response S7.readFunction 1 (readRecord 0xff S7.byteTransportSize (payload 0 2) false))))
+    "multi-read as ACK_DATA"
   -- Every status byte in every possible result position, with distinct neighbors.
   -- 0xff alone succeeds; all other bytes remain position-preserving failures.
   for count in [1:21] do

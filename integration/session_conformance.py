@@ -100,6 +100,8 @@ def response(config: dict, pdu: bytes) -> tuple[str | None, list[str]]:
         return "protocol", []
     if error_class or error_code:
         return "plc-rejected", []
+    if kind != 3:  # A plain ACK is only a refusal; error-free replies are ACK_DATA.
+        return "protocol", []
     width = len(config["locations"])
     parameters = pdu[12 : 12 + parameter_size]
     if parameters != bytes([5 if config["write"] else 4, width]):
