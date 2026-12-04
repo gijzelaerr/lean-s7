@@ -34,6 +34,7 @@ import LeanS7.RealS7300UploadTests
 import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
+import LeanS7.Plus.VlqTests
 import LeanS7.DbLayoutConformance
 
 open LeanS7
@@ -1001,6 +1002,7 @@ def main : IO Unit := do
   ConnectionBudgetTests.run
   MultiSemanticsTests.run
   BatchingTests.run
+  Plus.VlqTests.run
   testUserDataAssembly
   DbLayoutConformance.validate
   check (Transport.earlierReceiveDeadline none none == none &&

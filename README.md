@@ -119,6 +119,12 @@ but is not a completeness requirement.
 
 This is a classic S7comm client. S7comm Plus, including optimized symbolic
 access on newer controllers, is a different protocol and is not implemented.
+An isolated, exploratory module, [LeanS7/Plus/Vlq.lean](LeanS7/Plus/Vlq.lean), has
+only the S7comm Plus variable-length integer codecs, modelled on the s7commplus Python
+library, with only these proofs: full-range round trips that leave trailing input untouched
+(`Plus.Vlq.decodeInt64List_encodeInt64List` and its three siblings), exact encoded lengths,
+the exact set of inputs each decoder accepts, and canonicity at the encoder's length; the
+client does not use it and remains classic-only.
 
 The current transport accepts IPv4, IPv6, and DNS hostnames and reassembles
 segmented COTP data TPDUs until the end-of-transmission flag.
