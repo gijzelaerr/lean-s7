@@ -77,8 +77,27 @@ captured plain-ACK refusal still reports the PLC error.
 
 ## Limits
 
-The read and write evidence comes from S7-300, S7-1200 and S7-1500 controllers and
-the two emulators. No LOGO!, S7-200 or gateway (for example a CP or an
-S7-to-Ethernet adapter) reply has been checked. If a controller is ever seen sending
-an error-free plain ACK for one of these jobs, that kind should be made lenient
-again (as PLC control is) and the capture added here.
+The pinned read and write evidence comes from S7-300, S7-1200 and S7-1500 controllers
+and the two emulators. A search of public issue threads, library fixtures and capture
+collections (2026-12-04) found, for the other families:
+
+- LOGO!: an error-free read-variable reply logged by nodeS7 is ACK_DATA
+  (<https://github.com/st-one-io/node-red-contrib-s7/issues/30#issuecomment-450216522>).
+  nodeS7 rejects any read or write reply that is not ACK_DATA and lists LOGO! 0BA8
+  as supported.
+- S7-200 SMART (inferred from V memory, the device is not named): setup and read
+  replies are ACK_DATA (<https://github.com/robinson/gos7/issues/19>).
+- S7-200 with a CP 243-1, and most gateways: no reply bytes found.
+- An IBH Link S7++ gateway in front of an S7-300 answered a read with an error-free
+  plain ACK without parameters or data
+  (<https://github.com/S7NetPlus/s7netplus/issues/439>), and the read failed. No
+  decoder can accept that reply: it carries no function code and no items, so it
+  was rejected before this change too, at the function check. It is now rejected at
+  the PDU type, with a clearer message. nodeS7 lists IBH units as tested while
+  requiring ACK_DATA, so this looks like a routing failure, not the gateway's normal
+  reply.
+
+Every other plain ACK found in those sources is a refusal with a non-zero error
+(PUT/GET disabled `0x8104`, PDU size `0x8500`). If a controller is ever seen sending
+an error-free plain ACK with parameters for one of these jobs, that kind should be
+made lenient again (as PLC control is) and the capture added here.
