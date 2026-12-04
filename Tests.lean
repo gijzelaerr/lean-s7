@@ -35,6 +35,7 @@ import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
 import LeanS7.Plus.VlqTests
+import LeanS7.DbLayoutConformance
 
 open LeanS7
 
@@ -1003,6 +1004,7 @@ def main : IO Unit := do
   BatchingTests.run
   Plus.VlqTests.run
   testUserDataAssembly
+  DbLayoutConformance.validate
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&

@@ -69,6 +69,7 @@ acceptance boundary; it does not silently require a theorem for every IO functio
 | Block upload/download and delete: [Upload](../LeanS7/Upload.lean), [Download](../LeanS7/Download.lean), Client transfer operations | Emulator uploads; PLC-driven scripted download at PDU240/480; early/extra fragment, interrupted transfer, cleanup and deadline controls | Bounded ordered upload accumulation, declared-size completion, download phase/prefix/progress and actual fragment encoding budget | Literal request/response vectors and peers independent of emulator; [real S7-300 PLC-driven download conversation replayed byte for byte](../reports/real-s7-300-captures-2026-10-07.md) and a real single-fragment block upload of one device; [a 12-fragment upload from a physical S7-300](../reports/real-s7-300-block-upload-2026-12-02.md) at PDU 240 by lean-s7 and python-snap7, with identical bytes, and its control PDUs pinned in [RealS7300UploadTests](../LeanS7/RealS7300UploadTests.lean) (no PDU 480, no separate MC7 upload) | Preserve MC7/full-upload distinction and conservative mutation replay. Remote installation/deletion and firmware behavior require H1. |
 | Compression, RAM-to-ROM copy, force-table reads and process-image overrides | Emulator/control vectors, exhaustive force bit/value tests and public SZL metadata checks | Actual force-table identifier/alignment/extent contracts and bit-update properties; not persistent CPU-force semantics | Native format comparisons and independent wire peers/oracles where represented | `forceBit`/`cancelForceBit` are process-image writes, not persistent force-table operations. Maintenance/scan-cycle behavior requires H1. |
 | Validated raw exchange | Reference mismatch, packet validity, conservative retry and terminal-failure tests | Reuses framing/correlation/replay helpers; no semantic theorem for arbitrary raw service payloads | Scripted peer checks | Caller owns service payload interpretation; the escape hatch does not enlarge the supported service profile. |
+| Standard-access (non-optimized) DB layout: [DbLayout](../LeanS7/DbLayout.lean), a pure model of where STEP 7 places DB members (BOOL bit packing, byte/word alignment, STRING/WSTRING, arrays, structs/UDTs); not used by the client | [Ground-truth check](../LeanS7/DbLayoutConformance.lean): every leaf (path, byte, bit, size) and the size of all 30 standard DBs of the public s7-ground-truth project, 572 leaves, exported by [db_layout_ground_truth.py](../integration/db_layout_ground_truth.py) into a committed JSON | For every declaration: leaves are ordered and pairwise disjoint in bit addresses (`DbLayout.layoutDb_disjoint`), lie inside the DB (`DbLayout.layoutDb_inside`), and exactly the BOOLs carry a bit, in 0..7 (`DbLayout.layoutDb_bits`). For well-formed declarations, every leaf other than BOOL and the one-byte types starts on an even byte (`DbLayout.layoutDb_aligned`). Moving a member moves its leaves and nothing else (`DbLayout.layoutTy_shifted`); a struct is its members' own layout shifted to an even start (`DbLayout.layoutTy_struct`); array element k starts at start + k × element size, or + k × the even-rounded struct size (`DbLayout.layoutTy_elemArray`, `DbLayout.layoutTy_structArray`); BOOL arrays start every row at bit 0 and continue a row bit by bit (`DbLayout.layoutTy_boolArray`), as do BOOL members, and a non-BOOL member closes the byte (`DbLayout.layoutFields_bool_bool`, `DbLayout.layoutFields_bool_then_elem`, `DbLayout.layoutFields_elem_then_bool`) | 287 of the leaves (14 DBs) form the S7-1500 set whose offsets were read back from one S7-1500 (for array elements, s7commplus derived the offsets from the array's reported base); the 16 S7-1200 V4.0 and S7-300 variant DBs come from the reference model only | Standard access only: optimized DBs have no fixed layout and are not modelled. Instance DBs, arrays of arrays and arrays of odd-sized word-aligned elements (whose layout the reference model refuses) are outside the model's checked scope. The proofs are about the model; agreement with PLCs rests on the ground-truth data above. |
 
 ## Decoder extent and rejection inventory
 
@@ -95,6 +96,78 @@ anything beyond `propext`, `Classical.choice` and `Quot.sound`.
 | `decodeDbRead` | `decodeDbRead_reduces`: a successful DB read is a successful `decodeAreaRead` of the data-block area, so its reference, extent and payload-size contracts apply | [ResponseDecoderAssurance](../LeanS7/ResponseDecoderAssurance.lean) |
 | Canonical form (see [the plan](plans/canonical-decoding.md)) | `COTP.decodeData_canonical`, `COTP.decodeConnectionConfirm_canonical` and `COTP.decodeParameters_canonical`: every accepted data TPDU, connection confirmation and TLV variable part is exactly the encoding of the decoded value (`encodeData`, `encodeConnectionConfirm`, `encodeParameters`); duplicate TLV resolution happens afterwards, in `findLastParameter`. `TPKT.decode_canonical`: re-encoding an accepted frame reproduces the input with only the reserved byte (offset 1) cleared. `S7.decodeJob_canonical` and `S7.decodeResponse_canonical`: re-encoding an accepted job or ACK/ACK_DATA response reproduces the input with only the reserved word (offsets 2–3) cleared. Responses re-encode through `encodeResponse`, of which `encodeAckData` is the error-free ACK_DATA case (`encodeAckData_eq_encodeResponse`). For complete packets, `Protocol.decodeJob_canonical` and `Protocol.decodeResponse_canonical`: re-encoding an accepted TPKT/COTP/S7 packet reproduces it with only byte 1 (TPKT reserved) and bytes 9–10 (S7 reserved) cleared; `Protocol.encodeAckData_eq_encodeResponse` pins the composed response encoder. Request-context decoders pin the exact parameter and data bytes: `S7.decodeDbWrite_canonical`, `S7.decodeDbRead_canonical` and `S7.decodeAreaWriteMany_canonical` (fully determined by the result), `S7.decodeAreaRead_canonical` (the transport size is the only choice, for counters and timers), and `S7.decodeSetupCommunication_canonical` (parameter byte 1 and the data section are not read). `S7.decodeAreaReadMany_canonical`: the data section is exactly the items' `ReadItemBytes` in request order; a failed item fixes only its return code, and padding after odd payloads may hold any value. These decoders accept ACK and ACK_DATA alike. `COTP.decodeDisconnectRequest_canonical`: every accepted disconnect request is exactly `encodeDisconnectRequest` of the decoded value. `S7.decodeUserDataResponse_canonical`: re-encoding an accepted USER_DATA response through `encodeUserDataResponse` reproduces it with only the reserved word (offsets 2–3) cleared. `S7.decodePlcDateTime_canonical`: re-encoding an accepted clock payload reproduces it with bytes 0–1 replaced by `00 19`. `S7.decodePduReference_canonical` characterises the correlation prefix reader: it reads only the protocol ID and the reference at offsets 4–5. `Value.decodeString_canonical` and `Value.decodeWString_canonical`: re-encoding a decoded STRING or WSTRING with the capacity from its header reproduces the header and the active characters or UTF-16 units exactly; the unused capacity is the only ignored input, and the encoder writes zeros there. `S7.decodeForceTable_canonical`: an accepted force table holds exactly one eight-byte entry per decoded entry, and each entry satisfies `ForceEntryBytes` (bytes 0–4 exact, byte 5 up to zero/non-zero, bytes 6–7 unread). | [COTP](../LeanS7/COTP.lean), [TPKT](../LeanS7/TPKT.lean), [S7](../LeanS7/S7.lean), [Protocol](../LeanS7/Protocol.lean), [CanonicalResponseAssurance](../LeanS7/CanonicalResponseAssurance.lean), [Management](../LeanS7/Management.lean), [UserDataDecoderAssurance](../LeanS7/UserDataDecoderAssurance.lean) |
 | COTP connection confirm and variable-part TLV parameters | `COTP.decodeConnectionConfirm_extent` (seven fixed bytes plus the retained parameters, matching length indicator), `COTP.decodeParameters_extent` (TLV headers and values account for every input byte) | [COTP](../LeanS7/COTP.lean) |
+
+## Canonical encoding
+
+Canonical encoding means that re-encoding the value a decoder returns gives back
+exactly the bytes it accepted, so no two different inputs decode to the same value.
+The theorems are in [CanonicalEncodingAssurance](../LeanS7/CanonicalEncodingAssurance.lean),
+on top of the canonical-form theorems listed above. No decoder was changed to get
+them: where a decoder accepts non-canonical input, the module proves canonicity on a
+stated subset and gives a kernel-checked witness of two distinct accepted inputs
+that decode equal.
+
+**Proved canonical (exact re-encoding, so injective):**
+
+- COTP data TPDU, connection confirm, disconnect request and TLV variable part:
+  `COTP.decodeData_injective`, `COTP.decodeConnectionConfirm_injective`,
+  `COTP.decodeDisconnectRequest_injective`, `COTP.decodeParameters_injective`.
+- Integer value fields (BYTE/WORD/DWORD/LWORD, SINT/INT/DINT/LINT): the field bytes
+  are exactly the `put…` encoding of the value, `Value.getUInt8_canonical` through
+  `Value.getInt64_canonical`. REAL/LREAL only at the bit level
+  (`Value.getReal_canonical_bits`, `Value.getLReal_canonical_bits`): core Lean leaves
+  `toBits (ofBits b) = b` opaque, so whether `putReal` reproduces a NaN payload is
+  not claimed.
+- Response decoders whose section bytes are fully determined by the result:
+  `S7.decodeDbWrite_canonical`, `S7.decodeDbRead_canonical`,
+  `S7.decodeAreaWriteMany_canonical`, `S7.decodeEndUpload_canonical`,
+  `S7.decodeRequestDownloadAck_canonical`, `S7.decodeUploadFragment_canonical`,
+  `S7.decodeSzlFirst_canonical` and `S7.decodeSzl_canonical`. Every
+  `validateResponse` decoder still accepts ACK and ACK_DATA alike (below).
+
+**Canonical on a stated subset** (`…_canonical_iff`: re-encoding reproduces the input
+exactly when the ignored bytes hold what the encoder writes):
+
+- `TPKT.decode_canonical_iff`: bytes 0–1 are `03 00`; `TPKT.decode_injective`.
+- `S7.decodeJob_canonical_iff`, `S7.decodeResponse_canonical_iff`: bytes 0–3 are
+  the protocol ID, the PDU type and a zero reserved word; `S7.decodeJob_injective`,
+  `S7.decodeResponse_injective`.
+- `Protocol.decodeJob_canonical_iff`, `Protocol.decodeResponse_canonical_iff`: bytes
+  0–1 are `03 00` and bytes 7–10 are `32`, the PDU type and `00 00`.
+- `S7.decodeUserDataResponse_canonical_iff` (reserved word zero),
+  `S7.decodePlcDateTime_canonical_iff` (bytes 0–1 are `00 19`),
+  `S7.decodeSetupCommunication_canonical_iff` (parameter byte 1 is zero; the data
+  section is never read), `Value.decodeString_canonical_iff` and
+  `Value.decodeWString_canonical_iff` (unused capacity is zero).
+
+**Accept non-canonical input** (each with a `…_not_injective` witness):
+
+| Decoder | Ignored or ambiguous input | Witness |
+| --- | --- | --- |
+| `TPKT.decode` | reserved byte 1 | `TPKT.decode_not_injective` |
+| `S7.decodeJob`, `S7.decodeResponse`, `Protocol.decodeJob`/`decodeResponse` | S7 reserved word (and the TPKT reserved byte) | `S7.decodeJob_not_injective`, `S7.decodeResponse_not_injective`, `Protocol.decodeJob_not_injective` |
+| every `validateResponse` decoder (DB/area read and write, multi-item, setup, upload, download, PLC control) | PDU type: ACK (2) and ACK_DATA (3) both accepted | `S7.decodeDbWrite_ack_type_not_injective` |
+| `S7.decodeSetupCommunication` | parameter byte 1, the whole data section | `S7.decodeSetupCommunication_not_injective` |
+| `S7.decodeAreaRead` (counters, timers) | transport size 0x09 with a byte length or 0x04 with a bit length | `S7.decodeAreaRead_counter_not_injective` |
+| `S7.decodeAreaReadMany` | fill byte after an odd item; transport size, length and payload of a failed item | `S7.decodeAreaReadMany_padding_not_injective`, `S7.decodeAreaReadMany_failure_not_injective` |
+| `S7.decodeStartUpload` | parameter bytes 1–6 (and 8–10 in the 16-byte form) | `S7.decodeStartUpload_not_injective` |
+| `S7.decodePlcControl` | an optional second parameter byte | `S7.decodePlcControl_not_injective` |
+| `S7.decodeUserDataResponse` | reserved word | `S7.decodeUserDataResponse_not_injective` |
+| `S7.decodePlcDateTime` | bytes 0–1 | `S7.decodePlcDateTime_not_injective` |
+| `S7.decodePduReference` | PDU type, reserved word, everything after offset 6 | `S7.decodePduReference_not_injective` |
+| `S7.decodeBlockCounts` | order of the seven entries | `S7.decodeBlockCounts_not_injective` |
+| `S7.decodeBlockInfo` | unread bytes; NUL or space padding of name fields | `S7.decodeBlockInfo_not_injective` |
+| `S7.parseCpuState` | every status other than 0x04 and 0x08 maps to `unknown` | `S7.parseCpuState_not_injective` |
+| `S7.decodeForceTable` | value byte beyond zero/non-zero; last word of each entry | `S7.decodeForceTable_not_injective` |
+| `Value.decodeString`, `Value.decodeWString` | unused capacity | `Value.decodeString_not_injective`, `Value.decodeWString_not_injective` |
+| `Value.getBit` | the other seven bits | `Value.getBit_not_injective` |
+| `Value.counterValue`, `Value.timerMilliseconds` | bits 12–15; equal durations in different time bases | `Value.counterValue_not_injective`, `Value.timerMilliseconds_not_injective` |
+| COTP TPDU-size negotiation | `decodeConnectionConfirm` is strict, but `findLastParameter` makes parameter order and duplicates irrelevant to the negotiated size | `COTP.negotiatedTpduSizeExponent_not_injective` |
+
+Not covered: `decodeBlockEntries` (likely canonical, not proved), the typed SZL
+parsers other than CPU state (`parseOrderCode`, `parseCpuInfo`, `parseCpInfo`,
+`parseProtection`, which read fixed offsets and leave other bytes unread), and the
+request encoders, for which the client has no decoder.
 
 ## Finite local-profile exit gates
 
