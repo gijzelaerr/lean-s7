@@ -15,6 +15,7 @@ TOOLING = {
     "LeanS7.OperationConformance",
     "LeanS7.ValueConformance",
     "LeanS7.ConversationConformance",
+    "LeanS7.DbLayoutConformance",
 }
 
 
