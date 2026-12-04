@@ -33,10 +33,6 @@ Completion does **not** require python-snap7 API parity, a native Lean server,
 S7comm Plus, optimized/symbolic DB access, asynchronous API parity, or every
 possible USER_DATA service. Those are separate scope decisions. Python is a test
 dependency, not a runtime requirement of the client.
-An isolated, exploratory module, [Plus/Vlq](../LeanS7/Plus/Vlq.lean), has only the
-S7comm Plus variable-length integer codecs, with only the round-trip, length, acceptance
-and canonicity proofs listed there; it is not part of `coreProtocolAssurance`, and the
-client remains classic-only.
 
 Two separate milestones prevent emulator success from implying PLC success:
 
