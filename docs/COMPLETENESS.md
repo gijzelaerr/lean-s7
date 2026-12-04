@@ -126,8 +126,11 @@ that decode equal.
 - PDU type of job responses: `validateResponse` requires ACK_DATA (type 3) once the
   error class and code are clear, so every decoder built on it fixes the PDU type
   (`S7.validateResponse_ackData`, `S7.decodeDbWrite_ackData` through
-  `S7.decodePlcControl_ackData`, `S7.decodeAreaReadMany_ackData`,
-  `S7.decodeAreaWriteMany_ackData`). A plain ACK (type 2) is checked after the error
+  `S7.decodeRequestDownloadAck_ackData`, `S7.decodeAreaReadMany_ackData`,
+  `S7.decodeAreaWriteMany_ackData`). PLC control is deliberately lenient: it uses
+  `validateAcknowledgement`, which skips only the PDU type check, so a command that has
+  already run is never reported as failed for an untested reply type
+  (`S7.decodePlcControl_accepts_ack`). A plain ACK (type 2) is checked after the error
   status, so a refusal keeps surfacing as the PLC error (`S7.decodeDbWrite_ack_refusal`),
   and an error-free ACK is rejected at offset 1 (`S7.validateResponse_rejects_pduType`,
   `S7.decodeDbWrite_rejects_ack`). With the fully determined forms above, the

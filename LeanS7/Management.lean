@@ -872,7 +872,7 @@ def encodePlcColdStart (reference : UInt16) : Except EncodeError ByteArray :=
 
 def decodePlcControl (reference : UInt16) (function : UInt8) (response : Response) :
     Except DecodeError Unit := do
-  validateResponse response reference function
+  validateAcknowledgement response reference function
   if response.parameters.size != 1 && response.parameters.size != 2 then
     throw (.invalidField responseHeaderSize "PLC control response must have one or two parameter bytes")
   if !response.data.isEmpty then

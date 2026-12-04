@@ -814,6 +814,31 @@ theorem validateResponse_exact (response : Response) (reference : UInt16) (funct
   obtain ⟨hlt, hbyte, _⟩ := Cursor.readUInt8_value _ _ _ hread
   exact ⟨validateResponse_reference_eq _ _ _ h, herrorClass, herrorCode, hlt, hbyte⟩
 
+/-- Validate a job acknowledgement that may arrive as a plain ACK or as ACK_DATA:
+    the checks of `validateResponse` apart from the PDU type. PLC control (stop, hot
+    and cold start, compress, copy RAM to ROM, delete and insert block) uses it: those
+    jobs have already run when the reply arrives, and only two real replies (stop and
+    start, both ACK_DATA) back the stricter check, so an error-free plain ACK from an
+    untested controller must not report a failure for a command that took effect. -/
+def validateAcknowledgement (response : Response) (reference : UInt16) (function : UInt8) :
+    Except DecodeError Unit :=
+  validateResponse { response with pduType := ackDataType } reference function
+
+/-- A validated acknowledgement answers the request's reference with a clear error
+    class and code, and its parameter section starts with the expected function code. -/
+theorem validateAcknowledgement_exact (response : Response) (reference : UInt16)
+    (function : UInt8) (h : validateAcknowledgement response reference function = .ok ()) :
+    response.reference = reference ∧ response.errorClass = 0 ∧ response.errorCode = 0 ∧
+      ∃ hp : 0 < response.parameters.size, response.parameters[0] = function :=
+  validateResponse_exact { response with pduType := ackDataType } reference function h
+
+/-- `validateAcknowledgement` accepts a plain ACK and ACK_DATA alike: it does not
+    depend on the PDU type. -/
+theorem validateAcknowledgement_pduType (response : Response) (reference : UInt16)
+    (function : UInt8) (pduType : UInt8) :
+    validateAcknowledgement { response with pduType } reference function =
+      validateAcknowledgement response reference function := rfl
+
 /-- Check the protocol minimum needed by all supported S7 request and response
     headers before installing a negotiated PDU budget. -/
 def validateSetupPduLength (pduLength : UInt16) : Except DecodeError Unit := do

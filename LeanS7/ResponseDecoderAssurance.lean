@@ -39,11 +39,11 @@ theorem decodePlcControl_contract (reference : UInt16) (function : UInt8)
     response.reference = reference ∧
       (response.parameters.size = 1 ∨ response.parameters.size = 2) ∧
       response.data.isEmpty = true := by
-  have hv : validateResponse response reference function = .ok () := by
-    cases hv : validateResponse response reference function with
+  have hv : validateAcknowledgement response reference function = .ok () := by
+    cases hv : validateAcknowledgement response reference function with
     | error e => simp [decodePlcControl, hv, bind, Except.bind] at h
     | ok u => cases u; rfl
-  refine ⟨validateResponse_reference_eq _ _ _ hv, ?_⟩
+  refine ⟨(validateAcknowledgement_exact _ _ _ hv).1, ?_⟩
   by_cases hs : response.parameters.size = 1 <;> by_cases hs2 : response.parameters.size = 2 <;>
     by_cases hd : response.data.isEmpty = true <;>
     simp_all [decodePlcControl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]

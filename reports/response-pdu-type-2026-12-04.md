@@ -53,7 +53,16 @@ contradicts it.
 with `invalidField 1`. The check comes after the error check, so a plain-ACK refusal is
 still reported as the PLC error (`remoteFailure`). It applies to every decoder built
 on `validateResponse`: DB and area reads and writes, the multi-item decoders, setup
-communication, start upload, upload, end upload, request download and PLC control.
+communication, start upload, upload, end upload and request download.
+
+PLC control is the exception. Stop, hot and cold start, compress, copy RAM to ROM,
+delete and insert block have already run when the reply arrives, and only two real
+replies (one stop, one start) back the stricter check; there is none for compress,
+copy RAM to ROM or delete. Rejecting an error-free plain ACK there would report a
+failure for a command that took effect, and could lead an operator to repeat it. So
+`decodePlcControl` validates with `validateAcknowledgement`, which makes the same
+checks apart from the PDU type and accepts ACK and ACK_DATA alike, as before
+(`S7.decodePlcControl_accepts_ack`).
 USER_DATA responses (type 7) are decoded separately and are unaffected.
 
 Theorems: `S7.validateResponse_ackData`, `S7.validateResponse_rejects_pduType`, the
@@ -66,5 +75,10 @@ injectivity of the fully determined decoders (`S7.decodeDbWrite_injective`,
 real captured replies to type 2 and expect the PDU-type rejection, and check that the
 captured plain-ACK refusal still reports the PLC error.
 
-If a controller is ever seen sending an error-free plain ACK for one of these jobs,
-that kind should be made lenient again and the capture added here.
+## Limits
+
+The read and write evidence comes from S7-300, S7-1200 and S7-1500 controllers and
+the two emulators. No LOGO!, S7-200 or gateway (for example a CP or an
+S7-to-Ethernet adapter) reply has been checked. If a controller is ever seen sending
+an error-free plain ACK for one of these jobs, that kind should be made lenient
+again (as PLC control is) and the capture added here.

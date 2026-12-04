@@ -123,7 +123,8 @@ those choices. These decoders call `validateResponse`. It originally never check
 the PDU type, so ACK and ACK_DATA were both accepted. Since 2026-12-04 it requires
 ACK_DATA once the error status is clear (`S7.validateResponse_ackData`), following
 the wire evidence in `reports/response-pdu-type-2026-12-04.md`, so the PDU type is
-fixed too.
+fixed too. PLC control is the exception: `decodePlcControl` validates with
+`validateAcknowledgement` and still accepts both types.
 
 | Theorem | What an accepted response must be |
 | --- | --- |

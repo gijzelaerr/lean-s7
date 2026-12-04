@@ -172,8 +172,8 @@ def run : IO Unit := do
   require ((S7.decodeResponse (hex coldStartReply) >>=
     S7.decodePlcControl 0x1f00 S7.startFunction).toBool) "cold-start acknowledgement"
 
-  -- An error-free reply is only accepted as ACK_DATA: the same captured replies sent as a
-  -- plain ACK are rejected for their PDU type.
+  -- Apart from PLC control, an error-free reply is only accepted as ACK_DATA: the same
+  -- captured replies sent as a plain ACK are rejected for their PDU type.
   require (rejectsPduType (S7.decodeResponse (asAck startUploadReply) >>=
     S7.decodeStartUpload 0x0800)) "start-upload reply as ACK"
   require (rejectsPduType (S7.decodeResponse (asAck uploadFragmentReply) >>=
@@ -182,10 +182,14 @@ def run : IO Unit := do
     S7.decodeEndUpload 0x0a00)) "end-upload reply as ACK"
   require (rejectsPduType (S7.decodeResponse (asAck requestDownloadReply) >>=
     S7.decodeRequestDownloadAck 0x0e00)) "request-download acknowledgement as ACK"
-  require (rejectsPduType (S7.decodeResponse (asAck insertBlockReply) >>=
-    S7.decodePlcControl 0x0f00 S7.startFunction)) "insert-block acknowledgement as ACK"
-  require (rejectsPduType (S7.decodeResponse (asAck stopReply) >>=
-    S7.decodePlcControl 0x1c00 S7.stopFunction)) "stop acknowledgement as ACK"
+  -- PLC control is lenient: the command has already run, so the same acknowledgements
+  -- sent as a plain ACK are still accepted.
+  require ((S7.decodeResponse (asAck insertBlockReply) >>=
+    S7.decodePlcControl 0x0f00 S7.startFunction).toBool) "insert-block acknowledgement as ACK"
+  require ((S7.decodeResponse (asAck stopReply) >>=
+    S7.decodePlcControl 0x1c00 S7.stopFunction).toBool) "stop acknowledgement as ACK"
+  require ((S7.decodeResponse (asAck coldStartReply) >>=
+    S7.decodePlcControl 0x1f00 S7.startFunction).toBool) "cold-start acknowledgement as ACK"
   IO.println "real device vectors passed"
 
 end LeanS7.RealDeviceTests

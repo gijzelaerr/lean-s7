@@ -632,7 +632,7 @@ theorem decodePlcControl_canonical (reference : UInt16) (function : UInt8) (resp
     | (simp at h; done)
     | skip
   rename_i xv vv ev hsize hempty
-  obtain ⟨href, hclass, hcode, hp0, hfun⟩ := validateResponse_exact _ _ _ ev
+  obtain ⟨href, hclass, hcode, hp0, hfun⟩ := validateAcknowledgement_exact _ _ _ ev
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hsize
   simp only [Bool.not_eq_true', ByteArray.isEmpty, beq_eq_false_iff_ne, ne_eq,
     Decidable.not_not] at hempty
@@ -758,7 +758,9 @@ theorem decodeUploadFragment_canonical (reference : UInt16) (response : Response
 /-! ### PDU type of context-decoded responses
 
 `validateResponse` accepts only ACK_DATA once the error status is clear, so every
-context decoder built on it fixes the PDU type. Together with the canonical forms
+context decoder built on it fixes the PDU type. PLC control (`decodePlcControl`) uses
+the lenient `validateAcknowledgement` instead and accepts both types
+(`S7.decodePlcControl_accepts_ack`). Together with the canonical forms
 above, a decoder whose result determines the sections is then injective on
 responses with a zero reserved word. -/
 
@@ -806,11 +808,6 @@ theorem decodeEndUpload_ackData (reference : UInt16) (response : Response)
 
 theorem decodeRequestDownloadAck_ackData (reference : UInt16) (response : Response)
     (h : decodeRequestDownloadAck reference response = .ok ()) :
-    response.pduType = ackDataType :=
-  ackData_of_validated _ _ _ _ _ h
-
-theorem decodePlcControl_ackData (reference : UInt16) (function : UInt8) (response : Response)
-    (h : decodePlcControl reference function response = .ok ()) :
     response.pduType = ackDataType :=
   ackData_of_validated _ _ _ _ _ h
 
@@ -1003,6 +1000,17 @@ theorem S7.decodeDbWrite_rejects_ack :
     through (S7.decodeDbWrite 7) (frame (response #[5, 1] #[0xff] (pduType := 2))) = none ∧
       through (S7.decodeDbWrite 7) (frame (response #[5, 1] #[0xff] (pduType := 3))) =
         some () := by
+  decide +kernel
+
+/-- PLC control is the exception: it validates with `validateAcknowledgement`, so an
+    error-free stop acknowledgement is accepted as a plain ACK and as ACK_DATA. The
+    command has already run when the reply arrives, and the real evidence (two
+    ACK_DATA replies) is too thin to report a failure for the other type. -/
+theorem S7.decodePlcControl_accepts_ack :
+    through (S7.decodePlcControl 7 S7.stopFunction) (frame (response #[0x29] #[] (pduType := 2))) =
+        some () ∧
+      through (S7.decodePlcControl 7 S7.stopFunction)
+        (frame (response #[0x29] #[] (pduType := 3))) = some () := by
   decide +kernel
 
 /-- A plain-ACK refusal without parameters (as real controllers send it) is still
