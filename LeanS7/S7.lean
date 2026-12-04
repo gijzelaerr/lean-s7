@@ -688,7 +688,8 @@ theorem decodeResponse_header (pdu : ByteArray) (response : Response)
 
     The PDU type is checked only after the error status, so a refusal keeps
     surfacing as `remoteFailure`. Every source examined (public captures of real
-    S7-300/1200/1500 controllers, python-snap7's emulator and native Snap7's server)
+    S7-300 controllers, the pinned S7-1200/1500 vectors, python-snap7's emulator and
+    native Snap7's server)
     sends a plain ACK only for such refusals, with no parameters; every successful
     reply to the jobs decoded here is ACK_DATA. -/
 def validateResponse (response : Response) (reference : UInt16) (function : UInt8) : Except DecodeError Unit := do
