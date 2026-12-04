@@ -33,7 +33,16 @@ def explicitTheorems : List Name :=
    `LeanS7.DbLayout.layoutTy_struct, `LeanS7.DbLayout.layoutTy_elemArray,
    `LeanS7.DbLayout.layoutTy_structArray, `LeanS7.DbLayout.layoutTy_boolArray,
    `LeanS7.DbLayout.layoutFields_bool_bool, `LeanS7.DbLayout.layoutFields_bool_then_elem,
-   `LeanS7.DbLayout.layoutFields_elem_then_bool]
+   `LeanS7.DbLayout.layoutFields_elem_then_bool,
+   `LeanS7.IOPlan.Trace.log_pure, `LeanS7.IOPlan.Trace.bind_eq,
+   `LeanS7.IOPlan.Trace.bind_none, `LeanS7.IOPlan.Trace.bind_some,
+   `LeanS7.IOPlan.throughFirstFailure_prefix, `LeanS7.IOPlan.throughFirstFailure_all,
+   `LeanS7.IOPlan.readAreaLoop_log, `LeanS7.IOPlan.readAreaLoop_complete,
+   `LeanS7.IOPlan.readChunksLoop_log, `LeanS7.IOPlan.readChunksLoop_complete,
+   `LeanS7.IOPlan.elementSize_pos, `LeanS7.IOPlan.writePlan_ranges,
+   `LeanS7.IOPlan.writePlan_bytes, `LeanS7.IOPlan.writePlan_offset_slice,
+   `LeanS7.IOPlan.writeAreaLoop_log, `LeanS7.IOPlan.writeAreaLoop_complete,
+   `LeanS7.IOPlan.writeChunksLoop_log, `LeanS7.IOPlan.writeChunksLoop_complete]
 
 /-- Documentation files whose backticked theorem names are checked. -/
 def docFiles : List String := ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md"]
