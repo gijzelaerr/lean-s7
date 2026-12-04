@@ -34,6 +34,7 @@ import LeanS7.RealS7300UploadTests
 import LeanS7.NativeRequestTests
 import LeanS7.BatchingTests
 import LeanS7.UserDataAssemblyTests
+import LeanS7.Plus.VlqTests
 
 open LeanS7
 
@@ -1000,6 +1001,7 @@ def main : IO Unit := do
   ConnectionBudgetTests.run
   MultiSemanticsTests.run
   BatchingTests.run
+  Plus.VlqTests.run
   testUserDataAssembly
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
