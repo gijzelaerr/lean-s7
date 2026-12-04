@@ -4,6 +4,7 @@ import LeanS7.Advanced
 import LeanS7.Value
 import LeanS7.Chunking
 import LeanS7.MultiValidation
+import LeanS7.IOPlan
 import LeanS7.Download
 import LeanS7.Upload
 import LeanS7.UserDataAssembly
@@ -640,16 +641,10 @@ private def Client.readAreaChunks (client : Client) (area : S7.Area)
     (dbNumber : UInt16) (start : Nat) (consumed : Nat) (chunks : List Nat)
     (result : Chunking.ReadAssembly area.elementSize consumed) (deadline : Option Nat)
     (retries : Nat) :
-    IO (Chunking.ReadAssembly area.elementSize (consumed + chunks.sum)) := do
-  match hchunks : chunks with
-  | [] => return (by simpa [hchunks] using result)
-  | count :: rest =>
-      let chunk ← client.readAreaChunk {
-        area, dbNumber, start := result.nextStart start, count
-      } deadline retries
-      let assembled ← client.readAreaChunks area dbNumber start (consumed + count)
-        rest (result.append chunk) deadline 0
-      return (by simpa [hchunks, List.sum_cons, Nat.add_assoc] using assembled)
+    IO (Chunking.ReadAssembly area.elementSize (consumed + chunks.sum)) :=
+  -- The loop is `IOPlan.readAreaLoop`; `IOPlan.readAreaLoop_log` proves its requests.
+  IOPlan.readAreaLoop area dbNumber start
+    (fun range retries => client.readAreaChunk range deadline retries) consumed chunks result retries
 
 /-- Internal transfer result retains the byte-count proof through the IO loop. -/
 private def Client.readAreaChecked (client : Client) (area : S7.Area) (dbNumber : UInt16)
@@ -683,19 +678,12 @@ private def Client.writeAreaChunks (client : Client) (area : S7.Area)
     (dbNumber : UInt16) (start offset : Nat) (payload : ByteArray)
     (chunks : List Nat) (hcoverage : offset + chunks.sum * area.elementSize = payload.size)
     (deadline : Option Nat) (retries : Nat) :
-    IO Unit := do
-  match hchunks : chunks with
-  | [] => pure ()
-  | count :: rest =>
-      let byteCount := count * area.elementSize
-      have htail : offset + byteCount + rest.sum * area.elementSize = payload.size := by
-        simpa [hchunks, byteCount, Nat.add_mul, Nat.add_assoc] using hcoverage
-      let chunk := Chunking.writeSlice payload offset count area.elementSize (by omega)
-      -- `offset` counts payload bytes; `start` counts elements (numbers for counters/timers).
-      client.writeAreaChunk { area, dbNumber, start := start + offset / area.elementSize, count }
-        chunk.val deadline retries offset
-      client.writeAreaChunks area dbNumber start (offset + byteCount)
-        payload rest htail deadline 0
+    IO Unit :=
+  -- The loop is `IOPlan.writeAreaLoop`; `IOPlan.writeAreaLoop_log` proves its requests.
+  IOPlan.writeAreaLoop area dbNumber start payload
+    (fun range bytes retries chunkByteOffset =>
+      client.writeAreaChunk range bytes deadline retries chunkByteOffset)
+    offset chunks hcoverage retries
 
 private def Client.writeAreaChecked (client : Client) (area : S7.Area) (dbNumber : UInt16)
     (start : Nat) (payload : ByteArray) (deadline : Option Nat) (retries : Nat) : IO Unit := do
@@ -999,16 +987,15 @@ private def Client.readMultiBatch (client : Client) (ranges : Array S7.MemoryRan
 /-- Read the planned chunk requests of one logical item in order
     (`MultiValidation.chunkRanges`), stopping at the first item failure. -/
 private def Client.readMultiChunks (client : Client) (chunks : List S7.MemoryRange)
-    (payload : ByteArray) (deadline : Option Nat) (retries : Nat) : IO S7.ReadItemResult := do
-  match chunks with
-  | [] => return .success payload
-  | chunk :: rest =>
+    (payload : ByteArray) (deadline : Option Nat) (retries : Nat) : IO S7.ReadItemResult :=
+  -- The loop is `IOPlan.readChunksLoop`; `IOPlan.readChunksLoop_log` proves its requests.
+  IOPlan.readChunksLoop
+    (fun chunk retries => do
       let results ← client.readMultiBatch #[chunk] deadline retries
       match results[0]? with
-      | some (S7.ReadItemResult.failure code) => return .failure code
-      | some (S7.ReadItemResult.success fragment) =>
-          client.readMultiChunks rest (payload ++ fragment) deadline 0
-      | none => throw <| ClientError.protocol "singleton multi-read omitted its result"
+      | some result => pure result
+      | none => throw <| ClientError.protocol "singleton multi-read omitted its result")
+    chunks payload retries
 
 private partial def Client.readMultiLoop (client : Client) (pending : List S7.MemoryRange)
     (results : Array S7.ReadItemResult) (deadline : Option Nat)
@@ -1267,20 +1254,15 @@ private def Client.writeMultiBatch (client : Client) (items : Array S7.WriteItem
 
 private def Client.writeMultiChunks (client : Client) (item : S7.WriteItem)
     (offset : Nat) (chunks : List Nat) (deadline : Option Nat)
-    (retries : Nat) (itemIndex : Nat) : IO S7.WriteItemResult := do
-  match chunks with
-  | [] => return .success
-  | count :: rest =>
-      let byteCount := count * item.range.area.elementSize
-      let chunk : S7.WriteItem := {
-        range := { item.range with start := item.range.start + offset / item.range.area.elementSize, count }
-        payload := item.payload.extract offset (offset + byteCount)
-      }
-      let results ← client.writeMultiBatch #[chunk] deadline retries itemIndex offset
+    (retries : Nat) (itemIndex : Nat) : IO S7.WriteItemResult :=
+  -- The loop is `IOPlan.writeChunksLoop`; `IOPlan.writeChunksLoop_log` proves its requests.
+  IOPlan.writeChunksLoop
+    (fun chunk retries chunkByteOffset => do
+      let results ← client.writeMultiBatch #[chunk] deadline retries itemIndex chunkByteOffset
       match results[0]? with
-      | some (S7.WriteItemResult.failure code) => return .failure code
-      | some S7.WriteItemResult.success => client.writeMultiChunks item (offset + byteCount) rest deadline 0 itemIndex
-      | none => throw <| ClientError.protocol "singleton multi-write omitted its result"
+      | some result => pure result
+      | none => throw <| ClientError.protocol "singleton multi-write omitted its result")
+    item offset chunks retries
 
 private partial def Client.writeMultiLoop (client : Client) (pending : List S7.WriteItem)
     (results : Array S7.WriteItemResult) (deadline : Option Nat)

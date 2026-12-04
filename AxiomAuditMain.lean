@@ -51,7 +51,16 @@ def explicitTheorems : List Name :=
    `LeanS7.Plus.Vlq.encodeInt32List_neg64, `LeanS7.Plus.Vlq.decodeInt32List_neg64_short,
    `LeanS7.Plus.Vlq.encodeInt64List_neg2pow55_length,
    `LeanS7.Plus.Vlq.decodeInt64List_neg2pow55_short,
-   `LeanS7.Plus.Vlq.decodeUInt32List_overlong_zero]
+   `LeanS7.Plus.Vlq.decodeUInt32List_overlong_zero,
+   `LeanS7.IOPlan.Trace.log_pure, `LeanS7.IOPlan.Trace.bind_eq,
+   `LeanS7.IOPlan.Trace.bind_none, `LeanS7.IOPlan.Trace.bind_some,
+   `LeanS7.IOPlan.throughFirstFailure_prefix, `LeanS7.IOPlan.throughFirstFailure_all,
+   `LeanS7.IOPlan.readAreaLoop_log, `LeanS7.IOPlan.readAreaLoop_complete,
+   `LeanS7.IOPlan.readChunksLoop_log, `LeanS7.IOPlan.readChunksLoop_complete,
+   `LeanS7.IOPlan.elementSize_pos, `LeanS7.IOPlan.writePlan_ranges,
+   `LeanS7.IOPlan.writePlan_bytes, `LeanS7.IOPlan.writePlan_offset_slice,
+   `LeanS7.IOPlan.writeAreaLoop_log, `LeanS7.IOPlan.writeAreaLoop_complete,
+   `LeanS7.IOPlan.writeChunksLoop_log, `LeanS7.IOPlan.writeChunksLoop_complete]
 
 /-- Documentation files whose backticked theorem names are checked. -/
 def docFiles : List String := ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md"]
