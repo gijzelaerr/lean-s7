@@ -25,7 +25,15 @@ def explicitTheorems : List Name :=
    `LeanS7.MultiValidation.chunkRanges_elements, `LeanS7.MultiValidation.chunkRanges_area,
    `LeanS7.MultiValidation.chunkRanges_bounds,
    `LeanS7.MultiValidation.counterTimer_chunk_addresses,
-   `LeanS7.S7.counterTimer_wire_interval, `LeanS7.Chunking.ReadAssembly.nextStart_eq]
+   `LeanS7.S7.counterTimer_wire_interval, `LeanS7.Chunking.ReadAssembly.nextStart_eq,
+   `LeanS7.DbLayout.layoutTy_chain, `LeanS7.DbLayout.layoutFields_chain,
+   `LeanS7.DbLayout.layoutDb_disjoint, `LeanS7.DbLayout.layoutDb_inside,
+   `LeanS7.DbLayout.layoutDb_bits, `LeanS7.DbLayout.layoutDb_aligned,
+   `LeanS7.DbLayout.layoutTy_shifted, `LeanS7.DbLayout.layoutFields_shifted,
+   `LeanS7.DbLayout.layoutTy_struct, `LeanS7.DbLayout.layoutTy_elemArray,
+   `LeanS7.DbLayout.layoutTy_structArray, `LeanS7.DbLayout.layoutTy_boolArray,
+   `LeanS7.DbLayout.layoutFields_bool_bool, `LeanS7.DbLayout.layoutFields_bool_then_elem,
+   `LeanS7.DbLayout.layoutFields_elem_then_bool]
 
 /-- Documentation files whose backticked theorem names are checked. -/
 def docFiles : List String := ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md"]
