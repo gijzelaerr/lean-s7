@@ -332,7 +332,10 @@ lreal bit:N`; typed writes support the integer types). `read c|t START COUNT` re
 or timers by number and prints one line each: the name, the raw word in hex and the decoded
 value (the BCD count for a counter; for a timer the S5TIME value in milliseconds with its
 count and time base, e.g. `T111 2111 111000 ms (111 x 1000 ms)`); a word with a non-BCD
-digit prints `not BCD`. Counters and timers cannot be written with the tool. Errors print `error: ...`
+digit prints `not BCD`. Counters and timers cannot be written with the tool. `info` reads the order code, the CPU and CP information and the protection
+level as separate requests: a part the controller refuses prints `error: <part>: ...` on
+standard error, the other parts still print (on a new connection, since the client closes
+its session after a refused SZL read), and the exit status is 1 if any part was refused. Errors print `error: ...`
 and exit with status 1. `--slot` defaults to 2, the CPU slot of an S7-300/400; S7-1200 and
 S7-1500 CPUs are in slot 1. Those CPUs answer a connection for the wrong slot with a
 TCP reset, so a failed connection without `--slot 1` also prints a hint. Clock setting, uploads and downloads are not exposed.
