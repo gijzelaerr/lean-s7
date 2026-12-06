@@ -57,3 +57,21 @@ With the per-part `info`, the order code, CPU and CP information printed and onl
 protection part was refused. This matches the pattern of the other S7-1500s in the
 [2026-11-28 report](real-controllers-2026-11-28.md): data access works, and clock, block and
 counter/timer services are refused.
+
+## STOP on a CPU 1511-1 PN, FW V2.9.9
+
+Later the same day, with the lab's permission for RUN/STOP on this CPU, `lean-s7-cli` from
+`main` (c9dace3) sent `--allow-write cpu stop` to the CPU 1511-1 PN FW V2.9.9 of the
+[2026-11-28 report](real-controllers-2026-11-28.md), with PUT/GET enabled.
+
+| Step | lean-s7 | python-snap7 |
+| --- | --- | --- |
+| `state` before | running | running |
+| `cpu stop` / `plc_stop` | refused, error class 0x81, code 0x04 | refused, class 0x81, code 0x04 |
+| `state` after | running | running |
+
+The two STOP requests were the same on the wire: function 0x29, five reserved bytes, then
+`P_PROGRAM`. The CPU never left RUN, so no hot start was sent. This S7-1500 refuses STOP
+over classic S7 from either client; its RUN/STOP works over S7CommPlus (the 2026-11-28
+runs). A refused STOP on an S7-1500 is therefore not evidence of a lean-s7 fault, and CPU
+start and stop remain untested on a controller that accepts them.
