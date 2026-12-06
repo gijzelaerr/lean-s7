@@ -8,10 +8,11 @@ leaf of every non-optimized DB of the public s7-ground-truth project
 Declarations come from ``groundtruth/blocks.py`` (UDTs inlined as structs, a UDT
 DB as the members of its UDT). Expected offsets come from the committed
 ``expected_values.json``, not from a fresh run of the reference model, and the
-script fails if the two disagree. Blocks whose ``requires`` includes S7-1500 form
-the set read back from a real S7-1500 (``plc_confirmed``); the S7-1200 V4.0 and
-S7-300 variants are derived by the reference model and have not been read from a
-PLC.
+script fails if the two disagree. A block is ``plc_confirmed`` when it was read
+from a PLC of a target in its ``requires`` (``PLC_EVIDENCE``), and ``plc_evidence``
+says how: offsets browsed by s7commplus on the S7-1500s, and on the other targets
+values read by python-snap7 at the expected absolute offsets
+(reports/ground-truth-layout-2026-12-05.md).
 
 Usage (standard library only; needs a checkout of s7-ground-truth)::
 
@@ -29,6 +30,17 @@ from pathlib import Path
 from typing import Any
 
 OUTPUT = Path(__file__).resolve().parent / "db_layout_ground_truth.json"
+
+# How the offsets of each target's standard DBs were checked on a real PLC; see
+# reports/ground-truth-layout-2026-12-05.md. A block counts as PLC-confirmed when
+# one of the targets in its ``requires`` is listed here.
+PLC_EVIDENCE = {
+    "S7-1500": "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)",
+    "S7-1500 V1.8": "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "S7-1200": "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "S7-1200 V4.0": "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "S7-300": "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)",
+}
 
 
 def _type_json(typ: Any, model: Any, udts: dict[str, Any]) -> dict[str, Any]:
@@ -107,7 +119,10 @@ def build(root: Path) -> dict[str, Any]:
                 "name": block.name,
                 "kind": block.kind,
                 "requires": requires,
-                "plc_confirmed": "S7-1500" in requires,
+                "plc_confirmed": any(target in PLC_EVIDENCE for target in requires),
+                "plc_evidence": [
+                    PLC_EVIDENCE[t] for t in requires if t in PLC_EVIDENCE
+                ],
                 "size": entry["size"],
                 "fields": _fields_json(members, model, blocks.UDTS),
                 "leaves": leaves,
@@ -121,10 +136,11 @@ def build(root: Path) -> dict[str, Any]:
             "files": ["groundtruth/blocks.py", "expected_values.json"],
         },
         "note": (
-            "Non-optimized (standard access) DBs only. plc_confirmed blocks were read back "
-            "from one S7-1500; the others are reference-model variants for the S7-1200 V4.0 "
-            "and the S7-300. Array-element offsets on the PLC were derived by s7commplus from "
-            "the array base and element size, not reported per element."
+            "Non-optimized (standard access) DBs only. plc_confirmed blocks were read from "
+            "a PLC of a target they require, as plc_evidence says. A value read at its "
+            "expected offset confirms the offset only as far as the value differs from what "
+            "is next to it. Array-element offsets on the S7-1500s were derived by s7commplus "
+            "from the array base and element size, not reported per element."
         ),
         "blocks": out_blocks,
     }
