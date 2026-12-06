@@ -2,13 +2,13 @@
  "format_version": 1,
  "source": {
   "repository": "https://github.com/gijzelaerr/s7-ground-truth",
-  "commit": "dd39669ce81b0b9a3e5a3356bfd19921e06ff582",
+  "commit": "a8c50319cd1a8cefb912f62adf13b3cff71a2f59",
   "files": [
    "groundtruth/blocks.py",
    "expected_values.json"
   ]
  },
- "note": "Non-optimized (standard access) DBs only. plc_confirmed blocks were read back from one S7-1500; the others are reference-model variants for the S7-1200 V4.0 and the S7-300. Array-element offsets on the PLC were derived by s7commplus from the array base and element size, not reported per element.",
+ "note": "Non-optimized (standard access) DBs only. plc_confirmed blocks were read from a PLC of a target they require, as plc_evidence says. A value read at its expected offset confirms the offset only as far as the value differs from what is next to it. Array-element offsets on the S7-1500s were derived by s7commplus from the array base and element size, not reported per element.",
  "blocks": [
   {
    "name": "Read_only",
@@ -16,9 +16,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 37,
    "fields": [
     {
@@ -317,9 +324,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 37,
    "fields": [
     {
@@ -618,9 +632,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 87,
    "fields": [
     {
@@ -1086,9 +1107,14 @@
    "name": "GT_Elementary1500_Std",
    "kind": "global DB",
    "requires": [
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 66,
    "fields": [
     {
@@ -1221,6 +1247,9 @@
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 50,
    "fields": [
     {
@@ -1514,9 +1543,15 @@
    "kind": "global DB",
    "requires": [
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 1168,
    "fields": [
     {
@@ -1697,9 +1732,15 @@
    "kind": "global DB",
    "requires": [
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 11,
    "fields": [
     {
@@ -1815,9 +1856,15 @@
    "kind": "global DB",
    "requires": [
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 100,
    "fields": [
     {
@@ -1921,9 +1968,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 70,
    "fields": [
     {
@@ -2103,9 +2157,14 @@
    "name": "GT_Time1500_Std",
    "kind": "global DB",
    "requires": [
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 96,
    "fields": [
     {
@@ -2312,9 +2371,15 @@
    "kind": "global DB",
    "requires": [
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 178,
    "fields": [
     {
@@ -3068,9 +3133,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 99,
    "fields": [
     {
@@ -3499,9 +3571,16 @@
    "requires": [
     "S7-1200 V4.0",
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 48,
    "fields": [
     {
@@ -3660,9 +3739,15 @@
    "kind": "global DB",
    "requires": [
     "S7-1200",
+    "S7-1500 V1.8",
     "S7-1500"
    ],
    "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (CPU 1211C FW V4.5)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)",
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V2.9, V3.0)"
+   ],
    "size": 78,
    "fields": [
     {
@@ -3831,7 +3916,10 @@
    "requires": [
     "S7-1200 V4.0"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)"
+   ],
    "size": 578,
    "fields": [
     {
@@ -3948,7 +4036,10 @@
    "requires": [
     "S7-1200 V4.0"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)"
+   ],
    "size": 6,
    "fields": [
     {
@@ -4039,7 +4130,10 @@
    "requires": [
     "S7-1200 V4.0"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)"
+   ],
    "size": 20,
    "fields": [
     {
@@ -4078,7 +4172,10 @@
    "requires": [
     "S7-1200 V4.0"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)"
+   ],
    "size": 154,
    "fields": [
     {
@@ -4804,7 +4901,10 @@
    "requires": [
     "S7-1200 V4.0"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 1215C FW V4.0)"
+   ],
    "size": 54,
    "fields": [
     {
@@ -4960,7 +5060,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 37,
    "fields": [
     {
@@ -5259,7 +5362,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 37,
    "fields": [
     {
@@ -5558,7 +5664,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 47,
    "fields": [
     {
@@ -5909,7 +6018,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 578,
    "fields": [
     {
@@ -6026,7 +6138,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 6,
    "fields": [
     {
@@ -6117,7 +6232,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 20,
    "fields": [
     {
@@ -6156,7 +6274,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 34,
    "fields": [
     {
@@ -6299,7 +6420,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 32,
    "fields": [
     {
@@ -6403,7 +6527,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 146,
    "fields": [
     {
@@ -7051,7 +7178,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 51,
    "fields": [
     {
@@ -7325,7 +7455,10 @@
    "requires": [
     "S7-300"
    ],
-   "plc_confirmed": false,
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "values read by python-snap7 at the expected offsets (CPU 315-2 DP FW V2.0.8)"
+   ],
    "size": 46,
    "fields": [
     {
@@ -7459,6 +7592,243 @@
      "byte_offset": 42,
      "bit": null,
      "size": 4
+    }
+   ]
+  },
+  {
+   "name": "GT_SysTypes_V18_Std",
+   "kind": "global DB",
+   "requires": [
+    "S7-1500 V1.8"
+   ],
+   "plc_confirmed": true,
+   "plc_evidence": [
+    "offsets browsed by s7commplus, values read there by python-snap7 (S7-1500 FW V1.8)"
+   ],
+   "size": 42,
+   "fields": [
+    {
+     "name": "b0",
+     "type": {
+      "elem": "BOOL"
+     }
+    },
+    {
+     "name": "vHwIo",
+     "type": {
+      "elem": "HW_IO"
+     }
+    },
+    {
+     "name": "c0",
+     "type": {
+      "elem": "BYTE"
+     }
+    },
+    {
+     "name": "vObAny",
+     "type": {
+      "elem": "OB_ANY"
+     }
+    },
+    {
+     "name": "vConnRId",
+     "type": {
+      "elem": "CONN_R_ID"
+     }
+    },
+    {
+     "name": "c1",
+     "type": {
+      "elem": "BYTE"
+     }
+    },
+    {
+     "name": "vEventAny",
+     "type": {
+      "elem": "EVENT_ANY"
+     }
+    },
+    {
+     "name": "vDbAny",
+     "type": {
+      "elem": "DB_ANY"
+     }
+    },
+    {
+     "name": "c2",
+     "type": {
+      "elem": "BYTE"
+     }
+    },
+    {
+     "name": "aHwIo",
+     "type": {
+      "array": [
+       [
+        0,
+        2
+       ]
+      ],
+      "of": {
+       "elem": "HW_IO"
+      }
+     }
+    },
+    {
+     "name": "c3",
+     "type": {
+      "elem": "BYTE"
+     }
+    },
+    {
+     "name": "aConnRId",
+     "type": {
+      "array": [
+       [
+        0,
+        1
+       ]
+      ],
+      "of": {
+       "elem": "CONN_R_ID"
+      }
+     }
+    },
+    {
+     "name": "aObAny",
+     "type": {
+      "array": [
+       [
+        0,
+        1
+       ]
+      ],
+      "of": {
+       "elem": "OB_ANY"
+      }
+     }
+    }
+   ],
+   "leaves": [
+    {
+     "path": "GT_SysTypes_V18_Std.b0",
+     "datatype": "BOOL",
+     "byte_offset": 0,
+     "bit": 0,
+     "size": 1
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.vHwIo",
+     "datatype": "HW_IO",
+     "byte_offset": 2,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.c0",
+     "datatype": "BYTE",
+     "byte_offset": 4,
+     "bit": null,
+     "size": 1
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.vObAny",
+     "datatype": "OB_ANY",
+     "byte_offset": 6,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.vConnRId",
+     "datatype": "CONN_R_ID",
+     "byte_offset": 8,
+     "bit": null,
+     "size": 4
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.c1",
+     "datatype": "BYTE",
+     "byte_offset": 12,
+     "bit": null,
+     "size": 1
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.vEventAny",
+     "datatype": "EVENT_ANY",
+     "byte_offset": 14,
+     "bit": null,
+     "size": 4
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.vDbAny",
+     "datatype": "DB_ANY",
+     "byte_offset": 18,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.c2",
+     "datatype": "BYTE",
+     "byte_offset": 20,
+     "bit": null,
+     "size": 1
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aHwIo[0]",
+     "datatype": "HW_IO",
+     "byte_offset": 22,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aHwIo[1]",
+     "datatype": "HW_IO",
+     "byte_offset": 24,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aHwIo[2]",
+     "datatype": "HW_IO",
+     "byte_offset": 26,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.c3",
+     "datatype": "BYTE",
+     "byte_offset": 28,
+     "bit": null,
+     "size": 1
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aConnRId[0]",
+     "datatype": "CONN_R_ID",
+     "byte_offset": 30,
+     "bit": null,
+     "size": 4
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aConnRId[1]",
+     "datatype": "CONN_R_ID",
+     "byte_offset": 34,
+     "bit": null,
+     "size": 4
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aObAny[0]",
+     "datatype": "OB_ANY",
+     "byte_offset": 38,
+     "bit": null,
+     "size": 2
+    },
+    {
+     "path": "GT_SysTypes_V18_Std.aObAny[1]",
+     "datatype": "OB_ANY",
+     "byte_offset": 40,
+     "bit": null,
+     "size": 2
     }
    ]
   }
