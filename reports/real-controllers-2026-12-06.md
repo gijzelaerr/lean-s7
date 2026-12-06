@@ -72,6 +72,6 @@ Later the same day, with the lab's permission for RUN/STOP on this CPU, `lean-s7
 
 The two STOP requests were the same on the wire: function 0x29, five reserved bytes, then
 `P_PROGRAM`. The CPU never left RUN, so no hot start was sent. This S7-1500 refuses STOP
-over classic S7 from either client; its RUN/STOP works over S7CommPlus (the 2026-11-28
-runs). A refused STOP on an S7-1500 is therefore not evidence of a lean-s7 fault, and CPU
+over classic S7 from either client. On 2026-11-28 the same CPU went RUN, STOP and back to RUN
+over S7CommPlus with the s7commplus client; that run is not part of these reports. A refused STOP on an S7-1500 is therefore not evidence of a lean-s7 fault, and CPU
 start and stop remain untested on a controller that accepts them.
