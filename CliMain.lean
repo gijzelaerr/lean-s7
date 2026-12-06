@@ -222,7 +222,7 @@ private def readCounterTimer (client : Client) (area : S7.Area) (startText count
   let data ← client.readArea area 0 start (← natArg "COUNT" countText)
   showCounterTimer area start data
 
-private def runCommand (client : Client) : List String → IO Unit
+private def runCommand (client : Client) (reconnect : IO Client) : List String → IO Unit
   | ["read", "c", start, count] => readCounterTimer client .counters start count
   | ["read", "t", start, count] => readCounterTimer client .timers start count
   | "read" :: areaText :: rest => do
@@ -262,10 +262,31 @@ private def runCommand (client : Client) : List String → IO Unit
     client.writeArea area (UInt16.ofNat dbNumber) start payload
     IO.println s!"wrote {payload.size} byte(s); the controller acknowledged the write"
   | ["info"] => do
-    IO.println (repr (← client.getOrderCode))
-    IO.println (repr (← client.getCpuInfo))
-    IO.println (repr (← client.getCpInfo))
-    IO.println (repr (← client.getProtection))
+    -- Each part on its own: a CPU 315-2 DP refuses the CPU information (SZL 0x001C) but
+    -- answers the others, and S7-1500s refuse the protection information. The client
+    -- closes its session after a refused SZL read, so the next part gets a new one.
+    let parts : List (String × (Client → IO String)) := [
+      ("order code", fun c => do pure (reprStr (← c.getOrderCode))),
+      ("CPU information", fun c => do pure (reprStr (← c.getCpuInfo))),
+      ("CP information", fun c => do pure (reprStr (← c.getCpInfo))),
+      ("protection", fun c => do pure (reprStr (← c.getProtection)))]
+    let mut current := client
+    let mut replaced := false
+    let mut refused : List String := []
+    for (label, part) in parts do
+      try IO.println (← part current)
+      catch error =>
+        IO.eprintln s!"error: {label}: {error}"
+        refused := refused ++ [label]
+        unless ← current.isConnected do
+          if replaced then
+            try current.disconnect catch _ => pure ()
+          current ← reconnect
+          replaced := true
+    if replaced then
+      try current.disconnect catch _ => pure ()
+    unless refused.isEmpty do
+      failWith s!"the controller refused: {", ".intercalate refused}"
   | ["state"] => do IO.println (repr (← client.getCpuState))
   | ["clock"] => do IO.println (repr (← client.getPlcDateTime))
   | ["blocks", "list"] => do IO.println (repr (← client.listBlocks))
@@ -291,21 +312,21 @@ def main (args : List String) : IO UInt32 := do
     if isMutating command && !options.allowWrite then
       failWith "this command can change controller state; repeat it with --allow-write"
     IO.eprintln "lean-s7-cli: experimental; not validated against any physical controller."
-    let client ← try
-        Client.connect {
-          endpoint := endpointOfString host
-          port := UInt16.ofNat options.port
-          rack := options.rack
-          slot := options.slot
-          connectTimeoutMs := some options.timeoutMs
-          operationTimeoutMs := some options.timeoutMs }
+    let connect : IO Client := Client.connect {
+        endpoint := endpointOfString host
+        port := UInt16.ofNat options.port
+        rack := options.rack
+        slot := options.slot
+        connectTimeoutMs := some options.timeoutMs
+        operationTimeoutMs := some options.timeoutMs }
+    let client ← try connect
       catch error =>
         -- An S7-1200/1500 answers a connection request for the wrong slot with a
         -- plain TCP reset, so the error alone does not point at the slot.
         if options.slot == 1 then throw error
         throw <| IO.userError s!"{error}
 hint: S7-1200 and S7-1500 CPUs are in slot 1; try --slot 1"
-    try runCommand client command
+    try runCommand client connect command
     finally client.disconnect
     return 0
   catch error =>
