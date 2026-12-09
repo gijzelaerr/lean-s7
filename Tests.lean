@@ -9,6 +9,7 @@ import LeanS7.RetryProgressTests
 import LeanS7.WriteProvenanceTests
 import LeanS7.UserDataCompletionTests
 import LeanS7.TransportResourceTests
+import LeanS7.HardCloseTests
 import LeanS7.TimeoutTests
 import LeanS7.OperationConformance
 import LeanS7.ExtendedValueAssuranceTests
@@ -997,6 +998,7 @@ def main : IO Unit := do
   WriteProvenanceTests.run
   UserDataCompletionTests.run
   TransportResourceTests.run
+  HardCloseTests.run
   TimeoutTests.run
   ConnectionBudgetTests.run
   MultiSemanticsTests.run

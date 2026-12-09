@@ -39,8 +39,9 @@ API parity are not release requirements for this profile.
 - Retries are conservative by default. Explicit mutating retries can duplicate
   side effects. Detailed write progress reports uncertainty, not exactly-once
   execution or rollback.
-- Receive and connection budgets are cooperative. Socket sends and underlying
-  OS cancellation are not covered by hard deadlines. No industrial safety,
+- Receive, send and connection budgets end IO by closing the socket, which
+  cancels pending native reads, writes and connects (gate H2). A DNS lookup is
+  only abandoned, not cancelled. No industrial safety,
   real-time, full client IO-equivalence or universal interoperability guarantee
   is provided.
 - Process-image bit overrides are not persistent CPU force-table operations.

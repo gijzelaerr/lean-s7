@@ -133,18 +133,24 @@ Scripted peers test exact-budget acceptance, single and cumulative overflow,
 missing EOT, truncated headers, and stale-response exhaustion. Each receive uses
 one monotonic deadline across TCP fragments, TPKT headers/payloads, and COTP
 segments; stale responses share the same deadline within an exchange attempt.
-Continuous small or empty segments cannot refresh that deadline. This bounds
-receiving, not sending or the total duration of multiple reconnect attempts.
+Continuous small or empty segments cannot refresh that deadline. Sends are
+bounded too: a send that misses its deadline (`operationTimeoutMs` for requests,
+the connection budget during setup) or fails closes the socket, which cancels
+the pending native write, so a peer that stops reading cannot stall the client.
+The deadlines do not bound the total duration of multiple reconnect attempts.
 Timer budgets must be between 0 and 4,294,967,295 milliseconds; larger values
 reject as invalid input rather than wrapping. Generic timeout races use native
-cancellable timers, not sleeping worker tasks. Cancellation of DNS/connect tasks
-remains cooperative. Resolved endpoints are deduplicated in order, and a protocol
+cancellable timers, not sleeping worker tasks. A TCP connect that runs out of
+budget is cancelled by closing its socket; a DNS lookup has no socket and is
+only abandoned. Resolved endpoints are deduplicated in order, and a protocol
 failure during connection negotiation does not trigger address fallback.
 `connectTimeoutMs` now shares one absolute budget across DNS, all distinct TCP
 candidates, COTP negotiation, and S7 setup. S7 setup also obeys the earlier
-`operationTimeoutMs` deadline. Failed setup closes the transport directly rather
-than starting a separately timed graceful disconnect. These are cooperative
-IO deadlines, not a hard real-time cancellation guarantee.
+`operationTimeoutMs` deadline. Failed setup closes the socket directly rather
+than starting a separately timed graceful disconnect. `disconnect` spends one
+`operationTimeoutMs` budget on the COTP disconnect request and a graceful
+shutdown, then closes the socket in every case. These are IO deadlines, not a
+hard real-time guarantee.
 
 Uploads, downloads, chunked memory reads/writes, multi-item calls, SZL reads,
 and segmented block lists additionally share one absolute
@@ -155,8 +161,7 @@ continuation, retry, or upload cleanup does not refresh the transfer budget.
 Only the initial exchange can automatically reconnect; subsequent chunks and
 batches are not retried after a partially completed transfer. Download completion
 and insertion acknowledgements remain inside the original receive budget.
-These transfer receive deadlines do not cancel socket sends or connection
-establishment.
+Each send within a transfer is bounded by `operationTimeoutMs`.
 
 Reconnect retries also depend on operation safety. Typed read-only operations
 may retry their initial exchange when `reconnectRetries` is nonzero. Writes,
