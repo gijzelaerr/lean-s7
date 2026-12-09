@@ -13,7 +13,7 @@ in every USER_DATA follow-up and rejects multi-request counter/timer transfers; 
 [its notes](releases/0.3.0.md). Version 0.4.0 moves to Lean
 4.37.0-rc1, reads the order-code version from the firmware record and adds regression
 vectors from four real S7-1200/1500 controllers; see [its notes](releases/0.4.0.md).
-A 0.5.0 candidate (not yet tagged) bounds sends and cancels them by closing the socket
+Version 0.5.0 bounds sends and cancels them by closing the socket
 (gate H2), requires ACK_DATA for error-free job responses, reports USER_DATA refusals
 sent under another function group and addresses counters and timers by number; see
 [its notes](releases/0.5.0.md). None of these is a compatibility certification. See

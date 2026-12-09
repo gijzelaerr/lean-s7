@@ -1,12 +1,13 @@
-# Classic S7 0.5.0 candidate readiness — 2026-12-09
+# Classic S7 0.5.0 readiness — 2026-12-09
 
-Version 0.5.0 is prepared as a candidate and **not yet tagged**. `docs/RELEASE.md`
-requires the repository owner to approve the version, tag and publication; none of
-these has been approved yet. If approved, the `v0.5.0` tag goes on the merge commit of
-this change once its CI passes. Versions 0.1.0 to 0.4.0 and their tags are untouched.
+Version 0.5.0 was prepared, tagged and **published on 2026-12-09**. `docs/RELEASE.md`
+requires the repository owner to approve the version, tag and publication. The owner
+asked on 2026-12-09 for new releases of all libraries to be published, which approved
+version 0.5.0 and the `v0.5.0` tag on commit `27eb901`. Versions 0.1.0 to 0.4.0 and
+their tags are untouched.
 
 The owner accepted gate H2 on 2026-12-09 by asking for issue #26 to be fixed and merging
-#99; `docs/COMPLETENESS.md` records that. No other gate changes state in this candidate.
+#99; `docs/COMPLETENESS.md` records that. No other gate changes state in this release.
 
 ## What changed since 0.4.0
 
@@ -82,16 +83,24 @@ provenance edits in this change), with Python 3.13.16 virtual environments creat
 Not run: the optional Wireshark corpus comparison (`integration/wireshark_corpus.py`),
 because `tshark` 4.6.x is not installed on this machine and CI does not run it. #86
 updated its baseline (`integration/wireshark_baseline.json`) for the foreign-group cases;
-it has not been re-run on this candidate. The resource soak needs Linux or macOS and runs in CI on
+it has not been re-run on this release. The resource soak needs Linux or macOS and runs in CI on
 the tag.
 
 ## CI evidence
 
 Every change merged since 0.4.0 (#83–#99) passed CI (Linux, macOS and Windows) on its own
 pull request before merging; only the Dependabot job was skipped.
-That is not evidence for the candidate revision. No exact-revision CI exists yet: the
-main, tag and resource-soak runs for the tagged commit are to be recorded here and in
-`validation-0.5.0.json` at publication.
+That is not evidence for the tagged revision.
+
+Exact-revision evidence for tag `v0.5.0` (commit `27eb901`), all green:
+
+- [CI on the merge commit of `main`](https://github.com/gijzelaerr/lean-s7/actions/runs/48246160478), Linux, macOS and Windows;
+- [CI on the tag](https://github.com/gijzelaerr/lean-s7/actions/runs/48246196113), Linux, macOS and Windows;
+- [resource soak on the tag](https://github.com/gijzelaerr/lean-s7/actions/runs/48246288281), 32 rounds, Linux and macOS.
+
+The release attachment `validation-0.5.0.json` records these runs and the local checks.
+The release is at <https://github.com/gijzelaerr/lean-s7/releases/tag/v0.5.0>; corpus
+1.2.0 is [`corpus-v1-1.2.0`](https://github.com/gijzelaerr/lean-s7/releases/tag/corpus-v1-1.2.0).
 
 ## Not covered
 
