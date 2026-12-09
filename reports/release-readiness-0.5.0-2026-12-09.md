@@ -87,7 +87,8 @@ the tag.
 
 ## CI evidence
 
-Every change merged since 0.4.0 (#83–#99) passed CI on its own branch before merging.
+Every change merged since 0.4.0 (#83–#99) passed CI (Linux, macOS and Windows) on its own
+pull request before merging; only the Dependabot job was skipped.
 That is not evidence for the candidate revision. No exact-revision CI exists yet: the
 main, tag and resource-soak runs for the tagged commit are to be recorded here and in
 `validation-0.5.0.json` at publication.
