@@ -67,17 +67,14 @@ private def withTimeout (timeoutMs : Option Nat) (label : String) (operation : I
     | .completed (.error error) => throw error
     | .timedOut => throw <| ClientError.timeout s!"{label} timed out after {timeoutMs} ms"
   finally
-    -- Native timer selection unregisters losing timers. Cancelling a task remains
-    -- cooperative; socket owners must also shut down failed connections.
+    -- Native timer selection unregisters losing timers. Cancelling a task is
+    -- cooperative; socket owners close failed connections, which cancels their IO.
     IO.cancel operationTask
 
 private def orThrow [Repr ε] (result : Except ε α) : IO α :=
   match result with
   | .ok value => pure value
   | .error error => throw <| ClientError.protocol (reprStr error)
-
-def sendBytes (socket : Socket) (data : ByteArray) (_timeoutMs : Option Nat := none) : IO Unit :=
-  await (socket.send data)
 
 /-- One monotonic receive deadline, shared by fragments and stale responses. -/
 def receiveDeadline (timeoutMs : Option Nat) : IO (Option Nat) := do
@@ -94,8 +91,8 @@ def earlierReceiveDeadline (exchange transfer : Option Nat) : Option Nat :=
   | other, none => other
   | some first, some second => some (min first second)
 
-/-- Check before starting another exchange; this does not cancel socket sends
-    or connection establishment already in progress. -/
+/-- Check before starting another exchange. This only checks the clock; the
+    exchange's own sends and receives carry the deadline. -/
 def checkReceiveDeadline (deadline : Option Nat) : IO Unit := do
   if let some deadline := deadline then
     if (← IO.monoMsNow) ≥ deadline then
@@ -111,15 +108,16 @@ private def remainingReceiveTime (deadline : Option Nat) : IO (Option Nat) := do
 
 /-- Bound one connection stage by the remaining absolute monotonic budget.
     The deadline is checked again on completion. Task cancellation is cooperative;
-    callers that own sockets must also shut them down on failure. -/
+    callers that own sockets must also close them on failure. -/
 def withDeadline (deadline : Option Nat) (label : String) (operation : IO α) : IO α := do
   let result ← withTimeout (← remainingReceiveTime deadline) label operation
   discard <| remainingReceiveTime deadline
   return result
 
 /-- Race an asynchronous native operation without creating a worker task that
-    blocks on its promise. Cancellation remains cooperative, not a guarantee
-    that the operating system operation itself has been cancelled. -/
+    blocks on its promise. A timeout abandons the operation; for socket IO the
+    caller then closes the socket, which cancels the native operation. A DNS
+    lookup has no socket and is only abandoned. -/
 private def awaitUntil (deadline : Option Nat) (label : String) (operation : Async α) : IO α := do
   let some timeoutMs ← remainingReceiveTime deadline | await operation
   let task ← operation.toIO
@@ -136,6 +134,25 @@ private def awaitUntil (deadline : Option Nat) (label : String) (operation : Asy
     | .timedOut => throw <| ClientError.timeout s!"{label} timed out after {timeoutMs} ms"
   finally
     IO.cancel task
+
+/-- Close a socket at once. A pending receive fails, pending sends are cancelled
+    (the peer may see only part of them) and every later operation fails.
+    Closing a closed socket does nothing. -/
+def close (socket : Socket) : IO Unit :=
+  socket.close
+
+/-- Send within an absolute deadline. A send that misses it, or fails, leaves
+    the byte stream in an unknown state, so the socket is closed before the
+    error is rethrown: the pending native write is cancelled, not left behind. -/
+def sendBytesUntil (socket : Socket) (data : ByteArray) (deadline : Option Nat)
+    (label : String := "socket send") : IO Unit := do
+  try awaitUntil deadline label (socket.send data)
+  catch error =>
+    close socket
+    throw error
+
+def sendBytes (socket : Socket) (data : ByteArray) (timeoutMs : Option Nat := none) : IO Unit := do
+  sendBytesUntil socket data (← receiveDeadline timeoutMs)
 
 private def receiveSome (socket : Socket) (count : Nat) (deadline : Option Nat) : IO (Option ByteArray) := do
   let timeoutMs ← remainingReceiveTime deadline
@@ -195,7 +212,7 @@ def sendData (socket : Socket) (payload : ByteArray) (timeoutMs : Option Nat := 
 /-- Connection-handshake send with the same absolute budget as its reply. -/
 def sendDataUntil (socket : Socket) (payload : ByteArray) (deadline : Option Nat) : IO Unit := do
   let frame ← orThrow <| TPKT.encode { payload := COTP.encodeData { payload } }
-  awaitUntil deadline "S7 setup send" (socket.send frame)
+  sendBytesUntil socket frame deadline "S7 setup send"
 
 private partial def receiveDataSegments (socket : Socket) (deadline : Option Nat)
     (maximum maxSegments : Nat) (state : COTP.Reassembly) : IO ByteArray := do
@@ -252,15 +269,12 @@ private def connectAddress (address : SocketAddress) (request : COTP.ConnectionR
     (deadline : Option Nat) : IO Connection := do
   discard <| remainingReceiveTime deadline
   let socket ← TCP.Socket.Client.mk
-  -- Unlike a `let mut` local, this must survive an exception inside `try`.
-  let established ← IO.mkRef false
   try
     awaitUntil deadline "TCP connection" (socket.connect address)
-    established.set true
     socket.noDelay
     let connectionRequest := COTP.encodeConnectionRequest request
     let frame ← orThrow <| TPKT.encode { payload := connectionRequest }
-    awaitUntil deadline "COTP connection request" (socket.send frame)
+    sendBytesUntil socket frame deadline "COTP connection request"
     let confirmation ← orThrow <| COTP.decodeConnectionConfirm (← receiveFrameUntil socket deadline)
     let tpduSizeExponent ← orThrow <|
       COTP.negotiatedTpduSizeExponent request confirmation
@@ -272,9 +286,9 @@ private def connectAddress (address : SocketAddress) (request : COTP.ConnectionR
       tpduSizeExponent
     }
   catch error =>
-    -- A failed TCP connect has no established write side to shut down.
-    if ← established.get then
-      try await socket.shutdown catch _ => pure ()
+    -- Close rather than shut down: a graceful shutdown waits for pending
+    -- writes, and closing also cancels a TCP connect still in progress.
+    close socket
     throw error
 
 private def connectAddresses (addresses : List SocketAddress) (request : COTP.ConnectionRequest)
@@ -310,16 +324,26 @@ def connect (endpoint : Endpoint) (port : UInt16) (request : COTP.ConnectionRequ
     (timeoutMs : Option Nat := none) : IO Connection := do
   connectUntil endpoint port request (← receiveDeadline timeoutMs)
 
+/-- Send a COTP disconnect request and shut the connection down gracefully,
+    both within one `timeoutMs` budget, then close the socket in every case.
+    With a budget, this returns in bounded time even when the peer has stopped
+    reading: whatever is still pending when the budget runs out is cancelled. -/
 def disconnect (connection : Connection) (timeoutMs : Option Nat := none) : IO Unit := do
+  let deadline ← receiveDeadline timeoutMs
   try
-    withTimeout timeoutMs "COTP disconnect" <|
-      sendFrame connection.socket (COTP.encodeDisconnectRequest {
+    try
+      let frame ← orThrow <| TPKT.encode { payload := COTP.encodeDisconnectRequest {
         destinationReference := connection.remoteReference
         sourceReference := connection.localReference
-      })
-  catch _ => pure ()
-  withTimeout timeoutMs "socket shutdown" <| await connection.socket.shutdown
+      } }
+      sendBytesUntil connection.socket frame deadline "COTP disconnect"
+    catch _ => pure ()
+    awaitUntil deadline "socket shutdown" connection.socket.shutdown
+  finally
+    close connection.socket
 
+/-- Graceful shutdown: waits until pending writes are sent. Prefer `close` on
+    failure paths, where the peer may have stopped reading. -/
 def shutdown (socket : Socket) : IO Unit :=
   await socket.shutdown
 

@@ -106,7 +106,7 @@ private def connectSession (config : ClientConfig) : IO (Transport.Connection ×
     Transport.checkReceiveDeadline connectDeadline
     return (connection, setup)
   catch error =>
-    try Transport.shutdown connection.socket catch _ => pure ()
+    Transport.close connection.socket
     throw error
 
 def Client.connect (config : ClientConfig) : IO Client := do
