@@ -40,6 +40,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   the round-trip proof; not used by the client.
 - `LeanS7/Logo.lean`: LOGO! VM addresses (`V10.3`, `VW20`) as python-snap7's LOGO! client
   parses them, their DB 1 ranges and read values, with the round-trip proof; not used by the client.
+- `LeanS7/Partner.lean`: partner (peer-to-peer) BSEND data frames and acknowledgements as
+  python-snap7's `Partner` builds them, with round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it.

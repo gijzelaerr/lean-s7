@@ -15,6 +15,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   logo HEX DATAHEX             -> accept KIND START OFFSET SIZE RENDERHEX VALUE
                                   (HEX: a UTF-8 LOGO! VM address; VALUE: Logo.read() on DATAHEX, `-`
                                   when DATAHEX is not SIZE bytes)
+  partner HEX                  -> accept PDUREF SEQUENCE DUREF LAST RID BLOCKLENGTH PAYLOADHEX
+                                  (a BSEND data frame; LAST 1 for the last data unit, BLOCKLENGTH `-` when absent)
+  partnerack HEX               -> accept PDUREF SEQUENCE ERRORCODE
 
   enc readclock REF | listblocks REF | listblocksoftype REF TYPE | blockinfo REF TYPE NUMBER
   enc szl REF ID INDEX | szlnext REF SEQUENCE | dbread REF DB START SIZE
@@ -296,6 +299,21 @@ private def run (line : String) : String :=
           toHex (String.ofList (Logo.renderVm a)).toUTF8, value]
       | .error _ => "reject"
     | _, _ => "reject"
+  | ["partner", hex] =>
+    match payload hex with
+    | some data =>
+      match Partner.decodeBsend data.toList with
+      | .ok u => verdict [toString u.pduRef, toString u.sequence, toString u.duRef, if u.last then "1" else "0",
+          toString u.rId, (u.blockLength.map toString).getD "-", toHex (ByteArray.mk u.payload.toArray)]
+      | .error _ => "reject"
+    | none => "reject"
+  | ["partnerack", hex] =>
+    match payload hex with
+    | some data =>
+      match Partner.decodeAck data.toList with
+      | .ok a => verdict [toString a.pduRef, toString a.sequence, toString a.errorCode]
+      | .error _ => "reject"
+    | none => "reject"
   | _ => "reject"
 
 def main : IO UInt32 := do
