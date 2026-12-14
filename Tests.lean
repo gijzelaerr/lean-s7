@@ -1003,6 +1003,29 @@ def testLogo : IO Unit := do
     "word is signed"
   check (Logo.decodeVm ⟨.dword, 0⟩ [0x80, 0, 0, 0] == some (-2147483648)) "double word is signed"
   check (Logo.decodeVm ⟨.word, 0⟩ [0x01] == none) "short data"
+/-- Partner BSEND frames: the bytes python-snap7's _build_partner_data_pdu and
+    _build_partner_ack send. -/
+def testPartner : IO Unit := do
+  let hexByte (b : UInt8) : String :=
+    let digits := Nat.toDigits 16 b.toNat
+    String.mk (if digits.length < 2 then '0' :: digits else digits)
+  let hex (bytes : List UInt8) : String := String.join (bytes.map hexByte)
+  let first : Partner.BsendUnit :=
+    ⟨0x1234, 0, 5, true, 0x11223344, some 3, [1, 2, 3]⟩
+  let next : Partner.BsendUnit := ⟨0x1235, 7, 5, false, 1, none, [0xaa, 0xbb]⟩
+  check (hex (Partner.encodeBsend first) ==
+    "320700001234000c0011000112081246010005000000ff09000d12061300112233440003010203") "first data unit"
+  check (hex (Partner.encodeBsend next) ==
+    "320700001235000c000e000112081246010705010000ff09000a1206130000000001aabb") "following data unit"
+  check (hex (Partner.encodeAck ⟨0x1234, 7, 0⟩) == "320700001234000c00040001120812860107000000000a000000") "ack"
+  check ((Partner.decodeBsend (Partner.encodeBsend first)).toOption == some first) "first unit reads back"
+  check ((Partner.decodeBsend (Partner.encodeBsend next)).toOption == some next) "following unit reads back"
+  let frame := Partner.encodeBsend next
+  check ((Partner.decodeBsend (frame ++ [0])).toOption == none) "a trailing byte is refused"
+  check ((Partner.decodeBsend (frame.set 21 2)).toOption == none) "a last-unit flag of 2 is refused"
+  check ((Partner.decodeBsend (frame.set 22 0xFE)).toOption == none) "a return code other than 0xFF is refused"
+  check ((Partner.decodeBsend (frame.set 25 0x0B)).toOption == none) "a wrong data-block length is refused"
+  check ((Partner.decodeBsend (frame.take 30)).toOption == none) "a truncated frame is refused"
 
 def main : IO Unit := do
   testClientErrorCategories
@@ -1056,6 +1079,7 @@ def main : IO Unit := do
   DbLayoutConformance.validate
   testTagAddress
   testLogo
+  testPartner
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&

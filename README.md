@@ -114,6 +114,10 @@ Implemented:
 - LOGO! VM addresses (`V10.3`, `V10`, `VW20`, `VD30`) as python-snap7's LOGO! client parses
   and reads them, with a machine-checked render/parse round trip (`Logo.parseVm_renderVm`)
   and a differential fuzzer against python-snap7 (`integration/logo_address_fuzz.py`)
+- partner (peer-to-peer) BSEND data frames and acknowledgements, with machine-checked
+  round trips (`Partner.decodeBsend_encodeBsend`), canonical forms
+  (`Partner.decodeBsend_canonical`) and a differential fuzzer against python-snap7's
+  `Partner` (`integration/partner_fuzz.py`)
 - protocol-vector and malformed-input tests
 - machine-checked binary-word, TPKT, COTP data, S7 job, and complete outbound
   packet size/round-trip properties
