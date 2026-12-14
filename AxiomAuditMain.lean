@@ -126,6 +126,7 @@ def explicitTheorems : List Name :=
    `LeanS7.TagAddress.parsePlc4x_renderPlc4x, `LeanS7.TagAddress.renderPlc4x_injective,
    `LeanS7.TagAddress.parseNumber_ok_iff, `LeanS7.TagAddress.parseTag_strict_size,
    `LeanS7.TagAddress.digitsValue_digits,
+   `LeanS7.Logo.parseVm_renderVm, `LeanS7.Logo.renderVm_injective, `LeanS7.Logo.parseVm_access_size,
    `LeanS7.IOPlan.Trace.log_pure, `LeanS7.IOPlan.Trace.bind_eq,
    `LeanS7.IOPlan.Trace.bind_none, `LeanS7.IOPlan.Trace.bind_some,
    `LeanS7.IOPlan.throughFirstFailure_prefix, `LeanS7.IOPlan.throughFirstFailure_all,

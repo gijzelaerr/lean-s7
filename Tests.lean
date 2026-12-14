@@ -980,6 +980,30 @@ def testTagAddress : IO Unit := do
     check ((TagAddress.parsePlc4x (TagAddress.renderPlc4x t)).toOption == some t) s!"{String.ofList (TagAddress.renderPlc4x t)}"
   check (String.ofList (TagAddress.renderPlc4x (tag .db 1 10 0 "REAL" 5)) == "DB1:10:REAL[5]") "PLC4X text"
 
+/-- LOGO! VM addresses: what python-snap7's parse_address and Logo.read() return. -/
+def testLogo : IO Unit := do
+  let parse (s : String) := (Logo.parseVm s.toList).toOption
+  check (parse "V10" == some ⟨.byte, 10⟩) "byte"
+  check (parse "VW20" == some ⟨.word, 20⟩) "word"
+  check (parse "VD30" == some ⟨.dword, 30⟩) "double word"
+  check (parse "V10.3" == some ⟨.bit, 83⟩) "bit"
+  check (parse "V9999.7" == some ⟨.bit, 79999⟩) "largest bit"
+  check (parse "V0010" == some ⟨.byte, 10⟩ && parse "V00.1" == some ⟨.bit, 1⟩) "leading zeros"
+  -- refused since gijzelaerr/python-snap7#1038
+  for bad in ["V10.3.4", "V10 ", " V10", "VW1_0", "V1\u0660", "V10x", "V10.8", "V12345.1", "V10.", "V.1",
+      "VW", "VD", "V", "VX10", "v10", "V-1", "VW1.2", "M10", ""] do
+    check (parse bad == none) s!"{repr bad} is refused"
+  for a in [(⟨.bit, 83⟩ : Logo.VmAddress), ⟨.byte, 0⟩, ⟨.word, 850⟩, ⟨.dword, 12⟩, ⟨.bit, 79999⟩] do
+    check ((Logo.parseVm (Logo.renderVm a)).toOption == some a) s!"{String.ofList (Logo.renderVm a)} reads back"
+  check ((⟨.bit, 83⟩ : Logo.VmAddress).access == (10, 1) && (⟨.dword, 30⟩ : Logo.VmAddress).access == (30, 4))
+    "access ranges"
+  check (Logo.decodeVm ⟨.bit, 83⟩ [0x08] == some 1 && Logo.decodeVm ⟨.bit, 82⟩ [0x08] == some 0) "bit value"
+  check (Logo.decodeVm ⟨.byte, 0⟩ [0xff] == some 255) "byte is unsigned"
+  check (Logo.decodeVm ⟨.word, 0⟩ [0xff, 0xfe] == some (-2) && Logo.decodeVm ⟨.word, 0⟩ [0x7f, 0xff] == some 32767)
+    "word is signed"
+  check (Logo.decodeVm ⟨.dword, 0⟩ [0x80, 0, 0, 0] == some (-2147483648)) "double word is signed"
+  check (Logo.decodeVm ⟨.word, 0⟩ [0x01] == none) "short data"
+
 def main : IO Unit := do
   testClientErrorCategories
   testBinary
@@ -1031,6 +1055,7 @@ def main : IO Unit := do
   testUserDataAssembly
   DbLayoutConformance.validate
   testTagAddress
+  testLogo
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&

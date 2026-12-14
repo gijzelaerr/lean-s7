@@ -111,6 +111,9 @@ Implemented:
   tag-address parsing as python-snap7's tag parser does it, with a machine-checked
   PLC4X render/parse round trip (`TagAddress.parsePlc4x_renderPlc4x`) and a differential
   fuzzer against python-snap7 (`integration/tag_address_fuzz.py`)
+- LOGO! VM addresses (`V10.3`, `V10`, `VW20`, `VD30`) as python-snap7's LOGO! client parses
+  and reads them, with a machine-checked render/parse round trip (`Logo.parseVm_renderVm`)
+  and a differential fuzzer against python-snap7 (`integration/logo_address_fuzz.py`)
 - protocol-vector and malformed-input tests
 - machine-checked binary-word, TPKT, COTP data, S7 job, and complete outbound
   packet size/round-trip properties
