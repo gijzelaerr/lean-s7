@@ -12,6 +12,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   clock HEX                    -> accept YEAR MONTH DAY HOUR MINUTE SECOND MILLISECOND WEEKDAY
   tag STRICT HEX               -> accept DIALECT AREA DB OFFSET BIT DATATYPEHEX COUNT PLC4XHEX
                                   (HEX: a UTF-8 tag address; STRICT 1 or 0, as parse_tag's strict)
+  logo HEX DATAHEX             -> accept KIND START OFFSET SIZE RENDERHEX VALUE
+                                  (HEX: a UTF-8 LOGO! VM address; VALUE: Logo.read() on DATAHEX, `-`
+                                  when DATAHEX is not SIZE bytes)
 
   enc readclock REF | listblocks REF | listblocksoftype REF TYPE | blockinfo REF TYPE NUMBER
   enc szl REF ID INDEX | szlnext REF SEQUENCE | dbread REF DB START SIZE
@@ -278,6 +281,21 @@ private def run (line : String) : String :=
           toString t.bit, text t.datatype, toString t.count, text (TagAddress.renderPlc4x t)]
       | .error _ => "reject"
     | none => "reject"
+  | ["logo", hex, dataHex] =>
+    match payload hex >>= String.fromUTF8?, payload dataHex with
+    | some address, some data =>
+      match Logo.parseVm address.toList with
+      | .ok a =>
+        let kind := match a.kind with
+          | .bit => "bit" | .byte => "byte" | .word => "word" | .dword => "dword"
+        let (offset, size) := a.access
+        let value := match Logo.decodeVm a data.toList with
+          | some v => toString v
+          | none => "-"
+        verdict [kind, toString a.start, toString offset, toString size,
+          toHex (String.ofList (Logo.renderVm a)).toUTF8, value]
+      | .error _ => "reject"
+    | _, _ => "reject"
   | _ => "reject"
 
 def main : IO UInt32 := do
