@@ -10,6 +10,8 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   blocklist HEX                -> accept NUMBER NUMBER ...
   blockinfo HEX                -> accept NUMBER MC7 LOAD LOCAL SBB CHECKSUM VERSION FLAGS LANGUAGE
   clock HEX                    -> accept YEAR MONTH DAY HOUR MINUTE SECOND MILLISECOND WEEKDAY
+  tag STRICT HEX               -> accept DIALECT AREA DB OFFSET BIT DATATYPEHEX COUNT PLC4XHEX
+                                  (HEX: a UTF-8 tag address; STRICT 1 or 0, as parse_tag's strict)
 
   enc readclock REF | listblocks REF | listblocksoftype REF TYPE | blockinfo REF TYPE NUMBER
   enc szl REF ID INDEX | szlnext REF SEQUENCE | dbread REF DB START SIZE
@@ -262,6 +264,18 @@ private def run (line : String) : String :=
       match S7.decodePlcDateTime data with
       | .ok t => verdict [toString t.year, toString t.month, toString t.day, toString t.hour,
           toString t.minute, toString t.second, toString t.millisecond, toString t.weekday]
+      | .error _ => "reject"
+    | none => "reject"
+  | ["tag", strict, hex] =>
+    match payload hex >>= String.fromUTF8? with
+    | some address =>
+      match TagAddress.parseTag address.toList (strict == "1") with
+      | .ok (dialect, t) =>
+        let text (cs : List Char) := toHex (String.ofList cs).toUTF8
+        let area := match t.area with
+          | .db => "DB" | .marker => "MK" | .input => "PE" | .output => "PA"
+        verdict [if dialect == .plc4x then "plc4x" else "nodes7", area, toString t.db, toString t.offset,
+          toString t.bit, text t.datatype, toString t.count, text (TagAddress.renderPlc4x t)]
       | .error _ => "reject"
     | none => "reject"
   | _ => "reject"

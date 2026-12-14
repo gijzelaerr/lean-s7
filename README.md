@@ -107,6 +107,10 @@ Implemented:
 - memory compression and RAM-to-ROM copy commands
 - force-table reads and input/output process-image bit overrides
 - a validated raw S7 PDU exchange escape hatch
+- PLC4X (`DB1.DBX0.5:BOOL`, `DB1:10:REAL[5]`, `MW20:WORD`) and nodeS7 (`DB1,R4`, `M10.5`)
+  tag-address parsing as python-snap7's tag parser does it, with a machine-checked
+  PLC4X render/parse round trip (`TagAddress.parsePlc4x_renderPlc4x`) and a differential
+  fuzzer against python-snap7 (`integration/tag_address_fuzz.py`)
 - protocol-vector and malformed-input tests
 - machine-checked binary-word, TPKT, COTP data, S7 job, and complete outbound
   packet size/round-trip properties

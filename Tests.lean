@@ -955,6 +955,31 @@ def testS7AdvancedVectors : IO Unit := do
     { areaCode := 0x82, byteOffset := 20, bit := 7, value := false }])
     "force-table entries were decoded incorrectly"
 
+/-- Tag addresses: what python-snap7's parse_tag returns for the same strings. -/
+def testTagAddress : IO Unit := do
+  let parse (s : String) (strict := true) := (TagAddress.parseTag s.toList strict).toOption
+  let tag (area : TagAddress.Area) (db offset bit : Nat) (datatype : String) (count := 1) : TagAddress.Tag :=
+    { area, db, offset, bit, datatype := datatype.toList, count }
+  check (parse "DB1.DBX0.5:BOOL" == some (.plc4x, tag .db 1 0 5 "BOOL")) "PLC4X DB bit"
+  check (parse "DB1:10:REAL[5]" == some (.plc4x, tag .db 1 10 0 "REAL" 5)) "PLC4X array"
+  check (parse "db3:0:string[020]" == some (.plc4x, tag .db 3 0 0 "STRING[020]")) "PLC4X string keeps its text"
+  check (parse "%MW20:WORD" == some (.plc4x, tag .marker 0 20 0 "WORD")) "PLC4X marker word"
+  check (parse "  Q1.7:BOOL " == some (.plc4x, tag .output 0 1 7 "BOOL")) "PLC4X output bit"
+  check (parse "DB1,S10.020" == some (.nodeS7, tag .db 1 10 0 "STRING[20]")) "nodeS7 string length"
+  check (parse "DB2,ULI8" == some (.nodeS7, tag .db 2 8 0 "ULINT")) "nodeS7 longest typecode"
+  check (parse "E0.1" false == some (.nodeS7, tag .input 0 0 1 "BOOL")) "nodeS7 German input"
+  check (parse "M7.1" == none && parse "M7.1" false == some (.nodeS7, tag .marker 0 7 1 "BOOL")) "bare form"
+  check (parse "DB1:0:FOO" == none && parse "DB1:0:FOO" false == some (.plc4x, tag .db 1 0 0 "FOO")) "unknown type"
+  -- refused since gijzelaerr/python-snap7#1036
+  for bad in ["DB1:-4:INT", "DB-1:0:INT", "DB1:+4:INT", "DB1:1_0:INT", "MW 5:WORD", "DB1:0:REAL[0]",
+      "DB1:0.5:INT", "DB1.DBX0.5:INT", "M10.8:BOOL", "DB1,X0.8", "DB1,R4.1", "DB1,X0"] do
+    check (parse bad false == none) s!"{bad} is refused"
+  -- rendering reads back
+  for t in [tag .db 1 0 5 "BOOL", tag .db 7 12 0 "LREAL" 3, tag .db 2 4 0 "WSTRING[30]",
+      tag .input 0 3 0 "INT", tag .output 0 2 7 "BOOL"] do
+    check ((TagAddress.parsePlc4x (TagAddress.renderPlc4x t)).toOption == some t) s!"{String.ofList (TagAddress.renderPlc4x t)}"
+  check (String.ofList (TagAddress.renderPlc4x (tag .db 1 10 0 "REAL" 5)) == "DB1:10:REAL[5]") "PLC4X text"
+
 def main : IO Unit := do
   testClientErrorCategories
   testBinary
@@ -1005,6 +1030,7 @@ def main : IO Unit := do
   BatchingTests.run
   testUserDataAssembly
   DbLayoutConformance.validate
+  testTagAddress
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&

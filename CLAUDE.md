@@ -36,6 +36,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/Management.lean`: USER_DATA, SZL, clock, security, and CPU-control codecs.
 - `LeanS7/Advanced.lean`: block discovery, transfer, maintenance, and force-table codecs.
 - `LeanS7/Value.lean`: typed DB values, bits, STRING, and WSTRING codecs.
+- `LeanS7/TagAddress.lean`: PLC4X and nodeS7 tag-address parsing and PLC4X rendering, with
+  the round-trip proof; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it.
