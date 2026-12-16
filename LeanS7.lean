@@ -30,6 +30,7 @@ import LeanS7.Partner
 import LeanS7.PartnerSequence
 import LeanS7.Ppi
 import LeanS7.PpiExchange
+import LeanS7.Discovery
 import LeanS7.Diagnostic
 import LeanS7.Optimizer
 import LeanS7.DateTime
