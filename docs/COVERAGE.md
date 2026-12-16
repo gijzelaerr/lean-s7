@@ -19,27 +19,17 @@ for. The list below is the work left at that floor.
 
 ## Codecs without a theorem
 
-Request encoders. Their bytes are pinned by the conformance corpus, golden packets and the
-native-client request comparisons, not by a theorem (plan phase 2):
+The session-password encoder: its XOR chain runs in two `for` loops, which the toolchain
+gives no lemmas for. Known-answer tests in `Tests.lean` and the native-client request
+comparisons (`NativeRequestTests`) stand in:
 
-- `LeanS7.S7.encodeDbRead`, `LeanS7.S7.encodeDbWrite`
-- `LeanS7.S7.encodeReadSzl`, `LeanS7.S7.encodeReadSzlContinuation`,
-  `LeanS7.S7.encodeUserDataContinuation`
-- `LeanS7.S7.encodeReadClock`, `LeanS7.S7.encodeSetClock`
-- `LeanS7.S7.encodePlcStop`, `LeanS7.S7.encodePlcHotStart`, `LeanS7.S7.encodePlcColdStart`
-- `LeanS7.S7.encodePassword`, `LeanS7.S7.encodeSetPassword`, `LeanS7.S7.encodeClearPassword`
-- `LeanS7.S7.encodeListBlocks`, `LeanS7.S7.encodeListBlocksOfType`, `LeanS7.S7.encodeGetBlockInfo`
-- `LeanS7.S7.encodeStartUpload`, `LeanS7.S7.encodeUpload`, `LeanS7.S7.encodeEndUpload`
-- `LeanS7.S7.encodeRequestDownload`, `LeanS7.S7.encodeDownloadEndedResponse`,
-  `LeanS7.S7.encodeInsertBlock`, `LeanS7.S7.encodeDeleteBlock`
-- `LeanS7.S7.encodeCompress`, `LeanS7.S7.encodeCopyRamToRom`
+- `LeanS7.S7.encodePassword`
 
-Tag and LOGO! parsing outside the proved PLC4X and address round trips; the differential
-fuzzers against python-snap7 stand in:
+Tag parsing outside the proved PLC4X round trip; the differential fuzzer against
+python-snap7 stands in until the nodeS7 round trip (plan phase 3):
 
 - `LeanS7.TagAddress.parseNodeS7`, `LeanS7.TagAddress.parseNodeS7Upper`,
   `LeanS7.TagAddress.parseDialect`
-- `LeanS7.Logo.decodeVm`, the value a LOGO! read returns
 
 ## Trust boundaries
 
