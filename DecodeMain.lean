@@ -29,7 +29,8 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   numbers as numbers, REAL/LREAL as their bits, DT and DTL as `value` fields
                                   joined by `:`)
   tagencode TYPE COUNT BIT CURHEX VALUES -> accept HEX       (python-snap7's encode_tag; VALUES comma-separated
-                                  in tagvalue's form, CURHEX the bytes the tag holds now)
+                                  in tagvalue's form, CURHEX the bytes the tag holds now; strings as the hex
+                                  of their bytes, WSTRING of its UTF-16BE units, `-` for empty)
   optimize GAP BLOCK PDU MAX ITEMS -> accept PACKET ...
                                   (python-snap7's read optimizer; ITEMS `A.D.O.B.L,...` or `-`, item index =
                                   position; PACKET `/`-separated blocks `AREA.DB.START.LENGTH.INDEX+INDEX...`)
@@ -85,6 +86,12 @@ private def parseScalar (datatype text : String) : Option TagValue.Scalar :=
     | "0" => some (.bool false)
     | "1" => some (.bool true)
     | _ => none
+  else if datatype.startsWith "STRING[" || datatype.startsWith "FSTRING[" then
+    (fromHex text).map fun b => .chars b.toList
+  else if datatype.startsWith "WSTRING[" then
+    (fromHex text).bind fun b =>
+      let l := b.toList
+      if l.length % 2 = 0 then some (.wchars (TagValue.units l)) else none
   else if signedTypes.contains datatype then (text.toInt?).map .int
   else if datatype == "DT" then
     match (text.splitOn ":").mapM String.toNat? with

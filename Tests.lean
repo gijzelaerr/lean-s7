@@ -872,6 +872,17 @@ def testS7ManagementVectors : IO Unit := do
   check (TagValue.encodeTag intTag [] [.int (-2), .int 300] == some [0xFF, 0xFE, 0x01, 0x2C]) "INT[2] misencoded"
   check (TagValue.encodeTag intTag [] [.int 40000, .int 0] == none) "INT of 40000 accepted"
   check (TagValue.decodeTag intTag [0xFF, 0xFE, 0x01] == none) "short INT[2] accepted"
+  let strTag : TagAddress.Tag := { area := .db, db := 1, offset := 0, bit := 0, datatype := "STRING[4]".toList, count := 1 }
+  check (TagValue.encodeTag strTag [] [.chars [0x53, 0x37]] == some [4, 2, 0x53, 0x37, 0x20, 0x20])
+    "STRING not written as set_string writes it"
+  check (TagValue.decodeTag strTag [254, 2, 0x53, 0x37, 9, 9] == some [.chars [0x53, 0x37]]) "STRING misread"
+  check (TagValue.decodeTag strTag [1, 2, 0x53, 0x37, 9, 9] == none) "STRING longer than its maximum accepted"
+  let fstrTag : TagAddress.Tag := { strTag with datatype := "FSTRING[4]".toList }
+  check (TagValue.decodeTag fstrTag [0x41, 0x20, 0x42, 0x20] == some [.chars [0x41, 0x20, 0x42]]) "FSTRING misread"
+  check (TagValue.encodeTag fstrTag [] [.chars [0x41, 0x20]] == none) "FSTRING ending in a space accepted"
+  let wstrTag : TagAddress.Tag := { strTag with datatype := "WSTRING[2]".toList }
+  check (TagValue.decodeTag wstrTag [0, 2, 0, 1, 0x03, 0xA9, 0, 0] == some [.wchars [0x3A9]]) "WSTRING misread"
+  check (TagValue.decodeTag wstrTag [0, 2, 0, 2, 0xD8, 0x3D, 0xDE, 0x00] == none) "WSTRING surrogate accepted"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))

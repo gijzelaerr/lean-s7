@@ -11,13 +11,17 @@ gijzelaerr/python-snap7#1043:
 * a `BOOL` tag of `count` elements is `count` bits from the tag's bit on, packed as a data
   block packs Array of Bool, over `(bit + count + 7) / 8` bytes; writing it keeps every other
   bit of those bytes (`encodeTag_keeps_other_bits`);
-* any other fixed-size type is `count` elements of its width, one after the other.
+* any other fixed-size type is `count` elements of its width, one after the other;
+* `STRING[n]`, `FSTRING[n]` and `WSTRING[n]` as `get_string`, `get_fstring` and `get_wstring`
+  read them and `set_string`, `set_fstring` and `set_wstring` write them (latin-1, so a
+  STRING's characters are its bytes; a WSTRING's are UTF-16 code units).
 
 Every codec round-trips (`decodeTag_encodeTag`) and covers exactly `Tag.size` bytes
-(`decodeTag_size`, `encodeTag_size`); every codec except S5TIME is canonical
-(`encodeTag_decodeTag`). Values are plain numbers: REAL and LREAL are their IEEE 754 bits,
-the date and time types the numbers of `LeanS7.DateTime`. Where python-snap7 rounds or wraps a
-value it cannot hold, `encodeTag` refuses it. String types are not covered yet.
+(`decodeTag_size`, `encodeTag_size`); every type but S5TIME, STRING and WSTRING is canonical
+(`encodeTag_decodeTag`), and those three are written back in some encoding
+(`encodeTag_reencode`). Values are plain numbers: REAL and LREAL are their IEEE 754 bits, the
+date and time types the numbers of `LeanS7.DateTime`. Where python-snap7 rounds or wraps a
+value it cannot hold, `encodeTag` refuses it.
 -/
 
 namespace LeanS7.TagValue
@@ -32,6 +36,10 @@ inductive Scalar where
   | int (i : Int)
   | dt (v : Dt)
   | dtl (v : Dtl)
+  /-- The bytes of a STRING or FSTRING (latin-1: one byte per character). -/
+  | chars (c : List UInt8)
+  /-- The UTF-16 code units of a WSTRING. -/
+  | wchars (u : List Nat)
   deriving DecidableEq, Repr
 
 /-- A value as text: BOOL `0`/`1`, numbers as numbers, DT and DTL as their fields joined by
@@ -43,6 +51,11 @@ def Scalar.text : Scalar → String
   | .int i => toString i
   | .dt v => ":".intercalate ([v.year, v.month, v.day, v.hour, v.minute, v.second, v.millisecond, v.weekday].map toString)
   | .dtl v => ":".intercalate ([v.year, v.month, v.day, v.weekday, v.hour, v.minute, v.second, v.nanosecond].map toString)
+  | .chars c => if c.isEmpty then "-" else String.join (c.map fun b => hex2 b.toNat)
+  | .wchars u => if u.isEmpty then "-" else String.join (u.map fun w => hex2 (w / 256) ++ hex2 (w % 256))
+where
+  hexDigit (n : Nat) : Char := if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
+  hex2 (n : Nat) : String := String.ofList [hexDigit (n / 16 % 16), hexDigit (n % 16)]
 
 /-! ## Element codecs -/
 
@@ -305,6 +318,346 @@ def s5Codec : Codec where
       subst h
       exact ⟨encodeS5Time n, by simp [decodeS5Time_reencode b n hd]⟩
   canonical := by intro h; cases h
+
+/-! ## Strings -/
+
+theorem iteTrue {α : Sort _} {c : Prop} [Decidable c] (h : c) {a b : α} : (if c then a else b) = a := by
+  simp [h]
+
+/-- STRING[n] as `get_string` reads it: a maximum byte, a length byte and `n` bytes, of which
+    the first `length` are the text. Like python-snap7, the maximum may be anything from the
+    length to 254 and the bytes after the text anything; unlike it, a declared length above
+    254 (no S7 STRING) is refused. -/
+def decodeStr (n : Nat) : List UInt8 → Option Scalar
+  | m :: l :: rest =>
+    if rest.length = n ∧ n ≤ 254 ∧ l.toNat ≤ m.toNat ∧ m.toNat ≤ 254 ∧ l.toNat ≤ n then
+      some (.chars (rest.take l.toNat))
+    else none
+  | _ => none
+
+/-- `set_string`: maximum `n`, the length, the text and spaces up to `n` bytes. -/
+def encodeStr (n : Nat) : Scalar → Option (List UInt8)
+  | .chars c =>
+    if c.length ≤ n ∧ n ≤ 254 then
+      some (UInt8.ofNat n :: UInt8.ofNat c.length :: (c ++ List.replicate (n - c.length) 0x20))
+    else none
+  | _ => none
+
+theorem encodeStr_length (n : Nat) (v : Scalar) (b : List UInt8) (h : encodeStr n v = some b) :
+    b.length = 2 + n := by
+  cases v <;> simp only [encodeStr, reduceCtorEq] at h
+  split at h
+  · rename_i hc; cases h; simp; omega
+  · cases h
+
+theorem decodeStr_length (n : Nat) (b : List UInt8) (v : Scalar) (h : decodeStr n b = some v) :
+    b.length = 2 + n := by
+  match b, h with
+  | m :: l :: rest, h =>
+    simp only [decodeStr] at h
+    split at h
+    · rename_i hc; simp; omega
+    · cases h
+
+theorem decodeStr_encodeStr (n : Nat) (v : Scalar) (b : List UInt8) (h : encodeStr n v = some b) :
+    decodeStr n b = some v := by
+  cases v <;> simp only [encodeStr, reduceCtorEq] at h
+  rename_i c
+  split at h
+  · rename_i hc
+    cases h
+    have h1 : (UInt8.ofNat n).toNat = n := by simp only [UInt8.toNat_ofNat']; omega
+    have h2 : (UInt8.ofNat c.length).toNat = c.length := by simp only [UInt8.toNat_ofNat']; omega
+    simp only [decodeStr, h1, h2, List.length_append, List.length_replicate]
+    rw [iteTrue (by omega)]
+    simp
+  · cases h
+
+theorem decodeStr_reencode (n : Nat) (b : List UInt8) (v : Scalar) (h : decodeStr n b = some v) :
+    ∃ b', encodeStr n v = some b' := by
+  match b, h with
+  | m :: l :: rest, h =>
+    simp only [decodeStr] at h
+    split at h
+    · rename_i hc
+      cases h
+      have hc' : (rest.take l.toNat).length ≤ n ∧ n ≤ 254 := ⟨by simp; omega, hc.2.1⟩
+      exact ⟨_, by simp only [encodeStr]; rw [iteTrue hc']⟩
+    · cases h
+
+def strCodec (n : Nat) : Codec where
+  width := 2 + n
+  decode := decodeStr n
+  encode := encodeStr n
+  strict := false
+  encode_length := encodeStr_length n
+  decode_length := decodeStr_length n
+  decode_encode := decodeStr_encodeStr n
+  reencode := decodeStr_reencode n
+  canonical := by intro h; cases h
+
+/-- The bytes of a list without its trailing spaces. -/
+def stripSpaces (b : List UInt8) : List UInt8 := (b.reverse.dropWhile (· == 0x20)).reverse
+
+theorem dropWhile_spaces (k : Nat) (l : List UInt8) :
+    (List.replicate k (0x20 : UInt8) ++ l).dropWhile (· == 0x20) = l.dropWhile (· == 0x20) := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp [List.replicate_succ, ih]
+
+theorem dropWhile_head (l : List UInt8) (h : l.head? ≠ some 0x20) : l.dropWhile (· == 0x20) = l := by
+  cases l with
+  | nil => rfl
+  | cons a rest =>
+    simp only [List.head?_cons, ne_eq, Option.some.injEq] at h
+    simp [h]
+
+theorem spaces_dropWhile : ∀ (l : List UInt8),
+    l = List.replicate (l.length - (l.dropWhile (· == 0x20)).length) 0x20 ++ l.dropWhile (· == 0x20)
+  | [] => rfl
+  | a :: rest => by
+    by_cases ha : a = 0x20
+    · subst ha
+      have ih := spaces_dropWhile rest
+      have hl : (rest.dropWhile (· == 0x20)).length ≤ rest.length := by
+        exact (List.dropWhile_suffix _).length_le
+      simp only [List.dropWhile_cons, beq_self_eq_true, ↓reduceIte, List.length_cons]
+      rw [show rest.length + 1 - (rest.dropWhile (· == 0x20)).length =
+          (rest.length - (rest.dropWhile (· == 0x20)).length) + 1 by omega, List.replicate_succ,
+        List.cons_append, ← ih]
+    · have : (a == 0x20) = false := by simpa using ha
+      simp [this]
+
+theorem stripSpaces_append (c : List UInt8) (k : Nat) (hc : c.getLast? ≠ some 0x20) :
+    stripSpaces (c ++ List.replicate k 0x20) = c := by
+  unfold stripSpaces
+  rw [List.reverse_append, List.reverse_replicate, dropWhile_spaces,
+    dropWhile_head _ (by rw [List.head?_reverse]; exact hc), List.reverse_reverse]
+
+theorem stripSpaces_getLast (b : List UInt8) : (stripSpaces b).getLast? ≠ some 0x20 := by
+  unfold stripSpaces
+  rw [List.getLast?_reverse]
+  generalize b.reverse = l
+  induction l with
+  | nil => simp
+  | cons a rest ih =>
+    by_cases ha : a = 0x20
+    · subst ha; simpa using ih
+    · have : (a == 0x20) = false := by simpa using ha
+      simp [this, ha]
+
+theorem stripSpaces_spaces (b : List UInt8) :
+    stripSpaces b ++ List.replicate (b.length - (stripSpaces b).length) 0x20 = b := by
+  unfold stripSpaces
+  have h := spaces_dropWhile b.reverse
+  simp only [List.length_reverse] at h ⊢
+  conv => rhs; rw [← List.reverse_reverse b, h]
+  rw [List.reverse_append, List.reverse_replicate]
+
+/-- FSTRING[n] as `get_fstring` reads it: `n` bytes without their trailing spaces. -/
+def decodeFStr (n : Nat) (b : List UInt8) : Option Scalar :=
+  if b.length = n then some (.chars (stripSpaces b)) else none
+
+/-- `set_fstring`: the text padded with spaces. A text ending in a space is refused: it would
+    not read back. -/
+def encodeFStr (n : Nat) : Scalar → Option (List UInt8)
+  | .chars c => if c.length ≤ n ∧ c.getLast? ≠ some 0x20 then some (c ++ List.replicate (n - c.length) 0x20) else none
+  | _ => none
+
+def fstrCodec (n : Nat) : Codec where
+  width := n
+  decode := decodeFStr n
+  encode := encodeFStr n
+  strict := true
+  encode_length := by
+    intro v b h
+    cases v <;> simp only [encodeFStr, reduceCtorEq] at h
+    split at h
+    · rename_i hc; cases h; simp; omega
+    · cases h
+  decode_length := by
+    intro b v h
+    unfold decodeFStr at h
+    split at h
+    · assumption
+    · cases h
+  decode_encode := by
+    intro v b h
+    cases v <;> simp only [encodeFStr, reduceCtorEq] at h
+    split at h
+    · rename_i c hc
+      cases h
+      simp only [decodeFStr, List.length_append, List.length_replicate]
+      rw [iteTrue (by omega), stripSpaces_append _ _ hc.2]
+    · cases h
+  reencode := by
+    intro b v h
+    unfold decodeFStr at h
+    split at h
+    · rename_i hl
+      cases h
+      have hle : (stripSpaces b).length ≤ n := by
+        have := congrArg List.length (stripSpaces_spaces b); simp at this; omega
+      exact ⟨_, by simp only [encodeFStr]; rw [iteTrue ⟨hle, stripSpaces_getLast b⟩]⟩
+    · cases h
+  canonical := by
+    intro _ b v h
+    unfold decodeFStr at h
+    split at h
+    · rename_i hl
+      cases h
+      have hle : (stripSpaces b).length ≤ n := by
+        have := congrArg List.length (stripSpaces_spaces b); simp at this; omega
+      simp only [encodeFStr]
+      rw [iteTrue ⟨hle, stripSpaces_getLast b⟩, ← hl, stripSpaces_spaces]
+    · cases h
+
+/-- Big-endian 16-bit units. -/
+def units : List UInt8 → List Nat
+  | a :: b :: rest => beVal [a, b] :: units rest
+  | _ => []
+
+def notSurrogate (u : Nat) : Bool := u < 0xD800 || 0xDFFF < u
+
+theorem units_flatMap (us : List Nat) (h : ∀ u ∈ us, u < 65536) : units (us.flatMap (beN 2)) = us := by
+  induction us with
+  | nil => rfl
+  | cons u rest ih =>
+    have hu := h u (by simp)
+    have hb : beN 2 u = [(beN 2 u)[0]!, (beN 2 u)[1]!] := by simp [beN]
+    simp only [List.flatMap_cons]
+    rw [hb, List.cons_append, List.cons_append, List.nil_append, units, ← hb, beVal_beN,
+      Nat.mod_eq_of_lt (by simpa using hu), ih (fun x hx => h x (by simp [hx]))]
+
+theorem flatMap_units (b : List UInt8) (h : b.length % 2 = 0) : (units b).flatMap (beN 2) = b := by
+  match b, h with
+  | [], _ => rfl
+  | [_], h => simp at h
+  | a :: c :: rest, h =>
+    have ih := flatMap_units rest (by simp at h; omega)
+    simp only [units, List.flatMap_cons, ih]
+    have := beN_beVal [a, c]
+    simp only [List.length_cons, List.length_nil] at this
+    rw [this]; rfl
+
+theorem units_lt (b : List UInt8) : ∀ u ∈ units b, u < 65536 := by
+  match b with
+  | [] | [_] => simp [units]
+  | a :: c :: rest =>
+    intro u hu
+    simp only [units, List.mem_cons] at hu
+    rcases hu with hu | hu
+    · subst hu; have := beVal_lt [a, c]; simpa using this
+    · exact units_lt rest u hu
+
+theorem units_length (b : List UInt8) : (units b).length = b.length / 2 := by
+  match b with
+  | [] | [_] => simp [units]
+  | a :: c :: rest => simp only [units, List.length_cons, units_length rest]; omega
+
+/-- WSTRING[n] as `get_wstring` reads it: a maximum and a length in characters (16 bits each)
+    and `2n` bytes, of which the first `2 * length` are the text in UTF-16. Like python-snap7
+    the maximum may be anything from the length to 16382; unlike it, a surrogate (a character
+    outside the Basic Multilingual Plane, which `set_wstring` refuses) is refused. -/
+def decodeWStr (n : Nat) : List UInt8 → Option Scalar
+  | m1 :: m2 :: l1 :: l2 :: rest =>
+    let m := beVal [m1, m2]
+    let l := beVal [l1, l2]
+    if rest.length = 2 * n ∧ n ≤ 16382 ∧ l ≤ m ∧ m ≤ 16382 ∧ l ≤ n ∧
+        (units (rest.take (2 * l))).all notSurrogate then
+      some (.wchars (units (rest.take (2 * l))))
+    else none
+  | _ => none
+
+/-- `set_wstring` into the zeroed buffer `write_tag` makes. -/
+def encodeWStr (n : Nat) : Scalar → Option (List UInt8)
+  | .wchars us =>
+    if us.length ≤ n ∧ n ≤ 16382 ∧ us.all (fun u => u < 65536 && notSurrogate u) then
+      some (beN 2 n ++ beN 2 us.length ++ us.flatMap (beN 2) ++ List.replicate (2 * (n - us.length)) 0)
+    else none
+  | _ => none
+
+theorem flatMap_beN_length (us : List Nat) : (us.flatMap (beN 2)).length = 2 * us.length := by
+  induction us with
+  | nil => rfl
+  | cons u rest ih => simp only [List.flatMap_cons, List.length_append, beN_length, ih, List.length_cons]; omega
+
+theorem encodeWStr_length (n : Nat) (v : Scalar) (b : List UInt8) (h : encodeWStr n v = some b) :
+    b.length = 4 + 2 * n := by
+  cases v <;> simp only [encodeWStr, reduceCtorEq] at h
+  split at h
+  · rename_i hc; cases h
+    simp only [List.length_append, beN_length, flatMap_beN_length, List.length_replicate]; omega
+  · cases h
+
+theorem decodeWStr_length (n : Nat) (b : List UInt8) (v : Scalar) (h : decodeWStr n b = some v) :
+    b.length = 4 + 2 * n := by
+  match b, h with
+  | m1 :: m2 :: l1 :: l2 :: rest, h =>
+    simp only [decodeWStr] at h
+    split at h
+    · rename_i hc; simp; omega
+    · cases h
+
+theorem decodeWStr_encodeWStr (n : Nat) (v : Scalar) (b : List UInt8) (h : encodeWStr n v = some b) :
+    decodeWStr n b = some v := by
+  cases v <;> simp only [encodeWStr, reduceCtorEq] at h
+  rename_i us
+  split at h
+  · rename_i hc
+    obtain ⟨hlen, hn, hall⟩ := hc
+    simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hall
+    cases h
+    have e1 : beN 2 n = [UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)] := by simp [beN]
+    have e2 : beN 2 us.length = [UInt8.ofNat (us.length / 256 % 256), UInt8.ofNat (us.length % 256)] := by
+      simp [beN]
+    have v1 : beVal [UInt8.ofNat (n / 256 % 256), UInt8.ofNat (n % 256)] = n := by
+      rw [← e1, beVal_beN]; exact Nat.mod_eq_of_lt (by simp; omega)
+    have v2 : beVal [UInt8.ofNat (us.length / 256 % 256), UInt8.ofNat (us.length % 256)] = us.length := by
+      rw [← e2, beVal_beN]; exact Nat.mod_eq_of_lt (by simp; omega)
+    have ht : (us.flatMap (beN 2) ++ List.replicate (2 * (n - us.length)) 0).take (2 * us.length) =
+        us.flatMap (beN 2) := List.take_left' (flatMap_beN_length us)
+    have hu : units (us.flatMap (beN 2)) = us := units_flatMap us (fun u hu => (hall u hu).1)
+    rw [e1, e2]
+    simp only [List.cons_append, List.nil_append, decodeWStr]
+    rw [v1, v2, ht, hu]
+    rw [iteTrue ⟨by rw [List.length_append, flatMap_beN_length, List.length_replicate]; omega, hn, hlen, by omega, hlen,
+      by simp only [List.all_eq_true]; exact fun u hu => (hall u hu).2⟩]
+  · cases h
+
+theorem decodeWStr_reencode (n : Nat) (b : List UInt8) (v : Scalar) (h : decodeWStr n b = some v) :
+    ∃ b', encodeWStr n v = some b' := by
+  match b, h with
+  | m1 :: m2 :: l1 :: l2 :: rest, h =>
+    simp only [decodeWStr] at h
+    split at h
+    · rename_i hc
+      obtain ⟨hr, hn, hlm, hm, hl, hs⟩ := hc
+      cases h
+      have hlen : (units (rest.take (2 * beVal [l1, l2]))).length = beVal [l1, l2] := by
+        rw [units_length, List.length_take]; omega
+      have hall : (units (rest.take (2 * beVal [l1, l2]))).all (fun u => u < 65536 && notSurrogate u) = true := by
+        simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs ⊢
+        exact fun u hu => ⟨units_lt _ u hu, hs u hu⟩
+      exact ⟨_, by simp only [encodeWStr]; rw [iteTrue ⟨by omega, hn, hall⟩]⟩
+    · cases h
+
+def wstrCodec (n : Nat) : Codec where
+  width := 4 + 2 * n
+  decode := decodeWStr n
+  encode := encodeWStr n
+  strict := false
+  encode_length := encodeWStr_length n
+  decode_length := decodeWStr_length n
+  decode_encode := decodeWStr_encodeWStr n
+  reencode := decodeWStr_reencode n
+  canonical := by intro h; cases h
+
+/-- The codec of `STRING[n]`, `WSTRING[n]` or `FSTRING[n]`. -/
+def textCodec (kind : List Char) (n : Nat) : Codec :=
+  if kind = TagAddress.fstringType then fstrCodec n
+  else if kind = TagAddress.stringType then strCodec n
+  else wstrCodec n
 
 /-- The codec of each fixed-size type but BOOL: `_decode_scalar` and `_encode_scalar`. REAL
     and LREAL are their bits. -/
@@ -624,7 +977,10 @@ inductive Layout where
   | elems (c : Codec)
 
 def layout (datatype : List Char) : Option Layout :=
-  if datatype = boolType then some .bits else (codecs.lookup datatype).map .elems
+  if datatype = boolType then some .bits
+  else match TagAddress.textType datatype with
+    | some (kind, n) => some (.elems (textCodec kind n))
+    | none => (codecs.lookup datatype).map .elems
 
 /-- `Tag.size` with BOOL arrays packed bit by bit, as python-snap7 counts it since #1043. -/
 def size (t : Tag) : Option Nat := t.size
@@ -649,7 +1005,8 @@ theorem toBools_some : ∀ (vs : List Scalar) (bs : List Bool), toBools vs = som
       simp only [hr, Option.map_some, Option.some.injEq] at h
       subst h
       simp [toBools_some rest r hr]
-  | .nat _ :: _, _, h | .int _ :: _, _, h | .dt _ :: _, _, h | .dtl _ :: _, _, h => by simp [toBools] at h
+  | .nat _ :: _, _, h | .int _ :: _, _, h | .dt _ :: _, _, h | .dtl _ :: _, _, h | .chars _ :: _, _, h
+  | .wchars _ :: _, _, h => by simp [toBools] at h
 
 /-- `decode_tag`: the values in a tag's bytes. -/
 def decodeTag (t : Tag) (bytes : List UInt8) : Option (List Scalar) :=
@@ -672,40 +1029,48 @@ theorem layout_elems_size (t : Tag) (c : Codec) (h : layout t.datatype = some (.
   split at h
   · cases h
   · rename_i hb
-    cases hl : codecs.lookup t.datatype with
-    | none => simp [hl] at h
-    | some c' =>
-      simp only [hl, Option.map_some, Option.some.injEq, Layout.elems.injEq] at h
-      subst h
-      have hw := lookup_map_width t.datatype c' codecs hl
-      rw [codecs_widths] at hw
-      have hf : fixedSizes.lookup t.datatype = some c'.width := by
-        rw [← hw]
-        clear hw hl
-        induction fixedSizes with
-        | nil => rfl
-        | cons p rest ih =>
-          simp only [List.filter_cons]
-          split
-          · simp only [List.lookup]; split <;> simp_all
-          · rename_i hp
-            simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hp
-            simp only [List.lookup]
-            have : (t.datatype == p.1) = false := by
-              simp only [beq_eq_false_iff_ne]; rw [hp]; exact hb
-            simp [this, ih]
-      have ht : TagAddress.textType t.datatype = none := by
-        have hm := lookup_mem t.datatype c' codecs hl
-        simp only [codecs, List.map, List.mem_cons, List.not_mem_nil, or_false] at hm
-        rcases hm with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h |
-          h | h | h | h | h <;> rw [h] <;> decide
-      simp [Tag.size, ht, hf, hb]
+    split at h
+    · rename_i kind n ht
+      cases h
+      simp only [Tag.size, ht]
+      unfold textCodec
+      by_cases h1 : kind = TagAddress.fstringType
+      · simp [h1, fstrCodec]
+      · by_cases h2 : kind = TagAddress.stringType
+        · subst h2; simp [h1, strCodec]
+        · simp [h1, h2, wstrCodec]
+    · rename_i ht
+      cases hl : codecs.lookup t.datatype with
+      | none => simp [hl] at h
+      | some c' =>
+        simp only [hl, Option.map_some, Option.some.injEq, Layout.elems.injEq] at h
+        subst h
+        have hw := lookup_map_width t.datatype c' codecs hl
+        rw [codecs_widths] at hw
+        have hf : fixedSizes.lookup t.datatype = some c'.width := by
+          rw [← hw]
+          clear hw hl
+          induction fixedSizes with
+          | nil => rfl
+          | cons p rest ih =>
+            simp only [List.filter_cons]
+            split
+            · simp only [List.lookup]; split <;> simp_all
+            · rename_i hp
+              simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hp
+              simp only [List.lookup]
+              have : (t.datatype == p.1) = false := by
+                simp only [beq_eq_false_iff_ne]; rw [hp]; exact hb
+              simp [this, ih]
+        simp [Tag.size, ht, hf, hb]
 
 theorem layout_bits (t : Tag) (h : layout t.datatype = some .bits) : t.datatype = boolType := by
   unfold layout at h
   split at h
   · assumption
-  · cases hl : codecs.lookup t.datatype <;> simp [hl] at h
+  · split at h
+    · cases h
+    · cases hl : codecs.lookup t.datatype <;> simp [hl] at h
 
 theorem layout_bits_size (t : Tag) (h : layout t.datatype = some .bits) :
     t.size = some (bitBytes t.bit t.count) := by
@@ -776,14 +1141,22 @@ theorem decodeTag_encodeTag (t : Tag) (current : List UInt8) (vs : List Scalar) 
     · cases h
   · cases h
 
-/-- Every tag value read is written back as the same bytes, except S5TIME, whose values have
-    several encodings; those are written back in some encoding (`encodeTag_reencode`). -/
+/-- Whether a type's values have one encoding each: all but S5TIME, STRING and WSTRING (whose
+    unused bytes and maximum are not part of the value). -/
+def strictType (datatype : List Char) : Bool :=
+  match layout datatype with
+  | some (.elems c) => c.strict
+  | _ => true
+
+/-- Every tag value of a strict type read is written back as the same bytes; the others are
+    written back in some encoding (`encodeTag_reencode`). -/
 theorem encodeTag_decodeTag (t : Tag) (bytes : List UInt8) (vs : List Scalar)
-    (hs : t.datatype ≠ "S5TIME".toList) (h : decodeTag t bytes = some vs) :
+    (hs : strictType t.datatype = true) (h : decodeTag t bytes = some vs) :
     encodeTag t bytes vs = some bytes := by
   have hcount := (decodeTag_size t bytes vs h).2
   unfold decodeTag at h
   unfold encodeTag
+  unfold strictType at hs
   split at h
   · rename_i hl
     try rw [hl]
@@ -795,26 +1168,13 @@ theorem encodeTag_decodeTag (t : Tag) (bytes : List UInt8) (vs : List Scalar)
       simp only [toBools_map, bind, Option.bind]
       exact encodeBits_decodeBits _ _ _ _ hd
   · rename_i c hl
-    try rw [hl]
+    try rw [hl] at ⊢
+    simp only [hl] at hs
     simp only [hcount, ↓reduceIte]
-    refine encodeElems_decodeElems c ?_ t.count bytes vs h
-    unfold layout at hl
-    split at hl
-    · cases hl
-    · cases hc : codecs.lookup t.datatype with
-      | none => simp [hc] at hl
-      | some c' =>
-        simp only [hc, Option.map_some, Option.some.injEq, Layout.elems.injEq] at hl
-        subst hl
-        have hm := lookup_mem' t.datatype c' codecs hc
-        simp only [codecs, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
-        rcases hm with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ |
-          ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ |
-          ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ |
-          ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> subst h2 <;> first | rfl | exact absurd h1 hs
+    exact encodeElems_decodeElems c hs t.count bytes vs h
   · cases h
 
-/-- An S5TIME tag read is written back in some encoding. -/
+/-- Every tag value read is written back in some encoding. -/
 theorem encodeTag_reencode (t : Tag) (bytes : List UInt8) (vs : List Scalar)
     (h : decodeTag t bytes = some vs) : ∃ b, encodeTag t bytes vs = some b := by
   have hcount := (decodeTag_size t bytes vs h).2

@@ -1081,6 +1081,29 @@ def Client.readMulti (client : Client) (ranges : Array S7.MemoryRange) : IO (Arr
       client.closeCurrent
       throw error
 
+/-- python-snap7's `read_tags`: every tag's values, from one multi-item read of the tags'
+    `Tag.size` byte ranges (`Client.readMulti`, which batches them to the negotiated PDU). An
+    item the PLC refuses fails the whole call, naming the tag's position. -/
+def Client.readTags (client : Client) (tags : List TagAddress.Tag) : IO (List (List TagValue.Scalar)) := do
+  if tags.isEmpty then return []
+  let ranges ← tags.mapM fun tag => do
+    let size ← tagSize tag
+    pure ({ area := tagArea tag.area, dbNumber := tag.db.toUInt16, start := tag.offset, count := size } :
+      S7.MemoryRange)
+  let results ← client.readMulti ranges.toArray
+  if results.size != tags.length then
+    throw <| ClientError.protocol s!"{results.size} results for {tags.length} tags"
+  let mut values := #[]
+  for (tag, result, index) in tags.zip (results.toList.zip (List.range tags.length)) do
+    match result with
+    | .failure code =>
+      throw <| ClientError.plcRejected s!"tag {index} refused with return code {code}"
+    | .success data =>
+      match TagValue.decodeTag tag data.toList with
+      | some decoded => values := values.push decoded
+      | none => throw <| ClientError.protocol s!"tag {index} ({String.mk tag.datatype}) bytes hold no valid value"
+  return values.toList
+
 def writeRequestContribution (item : S7.WriteItem) : Nat :=
   12 + 4 + item.payload.size + item.payload.size % 2
 
