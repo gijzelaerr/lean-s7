@@ -855,6 +855,13 @@ def testS7ManagementVectors : IO Unit := do
     "S5TIME base not the finest"
   check (DateTime.decodeTime [0xFF, 0xFF, 0xFC, 0x18] == some (-1000)) "TIME misread"
   check (DateTime.decodeDate [0xFF, 0x63] == none) "DATE after 2168-12-31 accepted"
+  let routeTarget : Routing.Target := ⟨0x0152, 0x0013, [1], 0x0102⟩
+  check (Routing.encodeRoutedConnectionRequest 1 0x0100 routeTarget 0x0a ==
+      [69, 0xE0, 0, 0, 0, 1, 0, 0xC1, 28, 1, 0, 0, 2] ++ List.replicate 22 0 ++ [1, 0] ++
+      [0xC2, 28, 1, 6, 1, 2, 0x01, 0x52, 0, 0, 0, 0x13, 1] ++ List.replicate 15 0 ++ [1, 2, 0xC0, 1, 0x0a])
+    "routed connection request differs from libnodave's layout"
+  check (Routing.decodeCalledTsap ([1, 6, 1, 2, 0x01, 0x52, 0, 0, 0, 0x13, 1, 9] ++ List.replicate 14 0 ++ [1, 2])
+      == none) "routed TSAP with bytes in its address padding accepted"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))

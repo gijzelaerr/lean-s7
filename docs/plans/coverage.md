@@ -53,7 +53,7 @@ stays outside this definition.
 | python-snap7 | Lean today | What it takes | Size |
 | --- | --- | --- | --- |
 | `read_diagnostic_buffer` (SZL 0x00A0) | Done: `Diagnostic`, `Client.readDiagnosticBuffer`, `integration/diagnostic_fuzz.py`; found two python-snap7 bugs (gijzelaerr/python-snap7#1041) | | done |
-| `connect_routed` (routing TSAPs, subnet) | None | Routing parameters in the COTP connection request, round trip, client option | 1 PR |
+| `connect_routed` (routing TSAPs, subnet) | Done: `Routing`, `ClientConfig.route`, `integration/routing_fuzz.py`, `integration/routing.py`; python-snap7 sent routing in the wrong COTP parameters (fixed in python-snap7, libnodave's layout) | Hardware check through a routing CPU | done |
 | DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Done except fixed strings: `DateTime`, `integration/value_fuzz.py` (52,800 values, none read differently) | Fixed strings | done |
 | `read_tag`, `write_tag`, `read_tags` | `TagAddress` parses tags; the client does not use it | Client operations over `readMulti`/`writeMulti`, typed by the tag's datatype | 1 PR |
 | `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | Done: `Optimizer` (`plan_items`, `plan_fits`), `integration/optimizer_fuzz.py`: 12,000 plans identical to python-snap7's | | done |

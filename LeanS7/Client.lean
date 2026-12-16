@@ -44,6 +44,9 @@ structure ClientConfig where
   /-- First post-handshake PDU reference. Primarily useful for deterministic
       wraparound and peer-correlation testing. -/
   initialRequestReference : UInt16 := 2
+  /-- Connect through a routing gateway (`endpoint`) to this target on another S7 subnet;
+      the request carries it in extended TSAPs (`Routing`). Not tried on a routing CPU yet. -/
+  route : Option Routing.Target := none
 
 structure Client where
   private connection : IO.Ref (Option Transport.Connection)
@@ -85,6 +88,10 @@ private def connectSession (config : ClientConfig) : IO (Transport.Connection ×
   let calledTsap ← match config.remoteTsap with
     | some tsap => pure tsap
     | none => remoteTsap config.rack config.slot
+  if let some target := config.route then
+    if !target.valid then
+      throw <| ClientError.invalidInput
+        "routing target needs 16-bit subnet ID parts and TSAP and an address of 1 to 16 bytes"
   let connection ← Transport.connectUntil config.endpoint config.port {
     destinationReference := config.destinationReference
     sourceReference := config.sourceReference
@@ -92,7 +99,7 @@ private def connectSession (config : ClientConfig) : IO (Transport.Connection ×
     callingTsap := config.localTsap
     calledTsap
     tpduSizeExponent := config.tpduSizeExponent
-  } connectDeadline
+  } connectDeadline config.route
   try
     let reference : UInt16 := 1
     let request ← inputOrThrow <| S7.encodeSetupCommunication reference

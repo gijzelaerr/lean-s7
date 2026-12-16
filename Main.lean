@@ -744,6 +744,15 @@ def main (args : List String) : IO Unit := do
       ResourceStressTests.runIntegration host port count
   | ["integration-connection-budget", host, firstPort, secondPort, mode] =>
       ConnectionBudgetTests.runIntegration host firstPort secondPort mode
+  | ["integration-routed", host, port] =>
+      let some address := Std.Net.IPv4Addr.ofString host | throw <| IO.userError "invalid host"
+      let some port := port.toNat? | throw <| IO.userError "invalid port"
+      let client ← Client.connect {
+        endpoint := .ipv4 address, port := UInt16.ofNat port,
+        connectTimeoutMs := some 2000, operationTimeoutMs := some 2000,
+        route := some ⟨0x0152, 0x0013, [10, 0, 0, 5], 0x0103⟩ }
+      client.disconnect
+      IO.println "routed connection passed"
   | ["integration-mixed-operations", host, port, plan] =>
       MixedOperationTests.runIntegration host port plan
   | ["integration-boundary-operations", host, port, pdu, plan] =>
