@@ -76,7 +76,7 @@ for divergences. See [the corpus contract](../conformance/v1/README.md) for fiel
 meanings and the limits of cross-implementation comparisons.
 
 Ports to other languages check their codecs against one uniform file,
-`conformance/v1/decode.json` (4826 cases of 34 decoder and encoder kinds), through the
+`conformance/v1/decode.json` (11,319 cases of 56 decoder and encoder kinds), through the
 line protocol of the decoder oracle (`DecodeMain.lean`), and drive their command-line
 tool by the [CLI contract](CLI.md):
 

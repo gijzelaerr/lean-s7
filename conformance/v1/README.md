@@ -420,7 +420,7 @@ single spaces; `-` stands for an empty byte string. This is the protocol of the 
 oracle, [DecodeMain.lean](../../DecodeMain.lean) (`lake build s7-lean-decode`). Every
 integer argument in the corpus fits the field it fills (references and SZL ids are
 16-bit, sequences, upload ids and block type codes 8-bit), so an implementation need
-not mimic how the Lean oracle narrows larger values. Hex in answers is lower case.
+not mimic how the Lean oracle narrows larger values. The exceptions are values that the codec itself refuses, as python-snap7 does (a LOGO! write value, an S7-200 start address, a PPI station or control byte out of range): their expected answer is `reject`. Hex in answers is lower case.
 
 | Kind | Request | Codec | Accepted fields |
 | --- | --- | --- | --- |
@@ -448,11 +448,30 @@ not mimic how the Lean oracle narrows larger values. Hex in answers is lower cas
 | `enc-upload`, `enc-endupload` | `enc VERB REF ID` | upload and end upload | PDU hex |
 | `enc-dbread` | `enc dbread REF DB START SIZE` | a single-item DB byte read | PDU hex |
 | `enc-dlfrag` | `enc dlfrag REF LAST HEX` | the client's answer carrying one download fragment, `LAST` `1` for the last | PDU hex |
+| `diagbuf` | `diagbuf HEX` | an SZL 0x00A0 payload as python-snap7's `read_szl` returns it | `EVENTID:INFOHEX:TIMESTAMPHEX` per entry |
+| `szlrecord` | `szlrecord HEX` | one `read_szl` payload read by python-snap7's five typed getters | CPU info texts, CPU state, CP info, order code, protection (format in DecodeMain.lean) |
+| `routedtsap` | `routedtsap HEX` | a routed called TSAP (libnodave's 28-byte layout) | subnet halves, address hex, target TSAP |
+| `enc-routedcr` | `enc routedcr REF LOCALTSAP SUBNET1 SUBNET2 ADDRESSHEX TARGETTSAP TPDUEXP` | a routed COTP connection request | the frame hex |
+| `value` | `value TYPE HEX` | a date, time or character value (DATE, TOD, LTOD, LDT, CHAR, WCHAR, TIME, LTIME, S5TIME, DT, DTL) | the value's fields |
+| `tagvalue` | `tagvalue TYPE COUNT BIT HEX` | python-snap7's `decode_tag` on a DB tag's bytes | the values |
+| `tagencode` | `tagencode TYPE COUNT BIT CURHEX VALUES` | python-snap7's `encode_tag` | the bytes written, hex |
+| `noderender` | `noderender STRICT HEX` | a tag address rendered as nodeS7 text, as python-snap7's `_render_nodes7` | the text, hex |
+| `dbspec` | `dbspec HEX` | python-snap7's DB specification text (`parse_specification`) and where `Row.get_value` reads each entry | `NAMEHEX:INDEXHEX:TYPEHEX:OFFSET` per entry |
+| `logowrite` | `logowrite HEX VALUE CURHEX` | a LOGO! VM write | DB 1 offset, bytes written |
+| `usend` | `usend HEX` | a partner USEND frame | PDU reference, R-ID, data blocks |
+| `bsendrecv` | `bsendrecv COUNTER HEX,HEX,...` | python-snap7's partner receive loop on a frame sequence | outcome, acknowledgements, counter |
+| `ppiframe`, `ppiread` | `ppiframe HEX`, `ppiread HEX` | an S7-200 PPI frame, and the first frame of a byte stream | frame type, addresses, control, payload (and the bytes left) |
+| `ppiencode` | `ppiencode KIND DST SRC CTL HEX` | a PPI SD1, SD2 or SD3 frame | the frame hex |
+| `ppiexchange` | `ppiexchange STATION LOCAL RETRIES PDUHEX STREAMHEX` | python-snap7's PPI exchange against a serial byte stream | frames written, result, bytes left |
+| `ppireq` | `ppireq read REF AREA START COUNT PDU`, `ppireq write REF AREA START DATAHEX PDU` | the S7-200 request PDU | PDU hex |
+| `dcpidentify`, `dcpresponse` | `dcpidentify DSTHEX SRCHEX XID`, `dcpresponse MACHEX XID HEX` | a PROFINET DCP Identify request, and the device read from a response | frame hex; device fields, `ignored` or `reject` |
+| `optimize` | `optimize GAP BLOCK PDU MAX ITEMS` | python-snap7's read optimizer | the packets |
+| `serverjob`, `serversession` | `serverjob CPU CLOCK AREAS HEX,...`, `serversession CPU CLOCK AREAS HEX` | python-snap7's server emulator on a client's PDUs, and on its TCP byte stream | frames sent, CPU state, areas |
 
 TYPE is a block type code in decimal: 56 (OB), 65 (DB), 66 (SDB), 67 (FC), 68 (SFC),
 69 (FB), 70 (SFB). Any other code is `reject`, as are block numbers above 99999,
 load and MC7 sizes above 999999, DB reads of zero bytes and DB reads whose start or
-size the request cannot carry (a start of 2097152 or more, a size above 65535). Encoded PDUs are unframed S7 PDUs, without TPKT and COTP.
+size the request cannot carry (a start of 2097152 or more, a size above 65535). Encoded PDUs are unframed S7 PDUs, without TPKT and COTP. The newer kinds (from `diagbuf` on) are described in full, with the exact form of each field, in the header of [DecodeMain.lean](../../DecodeMain.lean).
 
 Run an oracle against the corpus with:
 
@@ -473,6 +492,10 @@ and `lake build s7-lean-decode`. Its seeds are the accepted `userdata_cases`,
 addresses of `integration/tag_address_fuzz.py` (strict and lenient) and
 `integration/logo_address_fuzz.py`, the partner frames of `Tests.lean` with edge
 values of each field, and the download, upload and PLC control frames of `Tests.lean`.
+The seeds of the newer kinds are in `integration/conformance_seeds.json`, recorded from the
+differential fuzzers (seed 1, with python-snap7 and pnio-dcp) by
+`integration/conformance_seeds.py`: twelve requests per kind; those whose input is one byte
+string are mutated like the other seeds, the others are kept as they are.
 From each seed it derives every truncation (at most 24 evenly spaced lengths for long
 seeds), two one-byte extensions and 24 mutations drawn from the 64-bit linear
 congruential generator of s7commplus-lean's corpus, seeded with the SHA-256 of the
