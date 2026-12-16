@@ -840,6 +840,11 @@ def testS7ManagementVectors : IO Unit := do
     | _ => false) "diagnostic buffer record misread"
   check (match Diagnostic.parseDiagnosticBuffer (S7.Szl.mk 0x00A0 0 28 1 (ByteArray.mk (List.replicate 28 0).toArray)) with
     | .error _ => true | _ => false) "diagnostic buffer with 28-byte records was accepted"
+  let optItem (o l n : Nat) : Optimizer.ReadItem := Optimizer.ReadItem.mk 0x84 1 o 0 l n
+  let optPlan := Optimizer.plan 5 462 240 20 [optItem 6 2 0, optItem 0 4 1, optItem 100 300 2]
+  check (optPlan.map (·.map fun b => (b.start, b.length, b.items.map (·.index))) ==
+      [[(0, 8, [1, 0])], [(100, 300, [2])]])
+    "unexpected read optimizer plan"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))

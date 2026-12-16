@@ -56,7 +56,7 @@ stays outside this definition.
 | `connect_routed` (routing TSAPs, subnet) | None | Routing parameters in the COTP connection request, round trip, client option | 1 PR |
 | DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Integers, REAL/LREAL, bits, STRING and WSTRING | `Value` codecs with round trips over the ranges python-snap7 accepts; value corpus | 2 PRs |
 | `read_tag`, `write_tag`, `read_tags` | `TagAddress` parses tags; the client does not use it | Client operations over `readMulti`/`writeMulti`, typed by the tag's datatype | 1 PR |
-| `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | s7-lean has its own batch planner, not python-snap7's | Model the optimizer; prove merged blocks cover every item, packets fit the PDU and item limits, results map back one per item | 2 PRs |
+| `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | Done: `Optimizer` (`plan_items`, `plan_fits`), `integration/optimizer_fuzz.py`: 12,000 plans identical to python-snap7's | | done |
 | nodeS7 tag rendering | Parsing only | Round trip on the subset python-snap7 can render | 1 PR |
 | `util/db.py` layout specification (`parse_specification`, `DB`, `Row`) | `DbLayout` models STEP 7's layout, not python-snap7's specification text | Parse the specification into `DbLayout` declarations; fuzz against python-snap7 | 1 PR |
 | LOGO! writes | Reads only | Value packing for bit, byte, word and double-word writes | 1 PR |

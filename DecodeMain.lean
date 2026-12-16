@@ -21,6 +21,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
                                   LENTHDR and N_DR then the records)
+  optimize GAP BLOCK PDU MAX ITEMS -> accept PACKET ...
+                                  (python-snap7's read optimizer; ITEMS `A.D.O.B.L,...` or `-`, item index =
+                                  position; PACKET `/`-separated blocks `AREA.DB.START.LENGTH.INDEX+INDEX...`)
 
   enc readclock REF | listblocks REF | listblocksoftype REF TYPE | blockinfo REF TYPE NUMBER
   enc szl REF ID INDEX | szlnext REF SEQUENCE | dbread REF DB START SIZE
@@ -320,6 +323,22 @@ private def run (line : String) : String :=
       | .ok es => verdict (es.map fun e => s!"{e.eventId}:{toHex (ByteArray.mk e.info.toArray)}:{toHex (ByteArray.mk e.timestamp.toArray)}")
       | .error _ => "reject"
     | none => "reject"
+  | ["optimize", g, m, pdu, k, items] =>
+    match g.toNat?, m.toNat?, pdu.toNat?, k.toNat? with
+    | some g, some m, some pdu, some k =>
+      let specs := if items == "-" then [] else items.splitOn ","
+      let parsed := (List.range specs.length).zip specs |>.mapM fun (n, spec) =>
+        match (spec.splitOn ".").mapM String.toNat? with
+        | some [a, d, o, b, l] => some ({ area := a, db := d, offset := o, bit := b, length := l, index := n } :
+            Optimizer.ReadItem)
+        | _ => none
+      match parsed with
+      | some is =>
+        let block (b : Optimizer.ReadBlock) : String :=
+          s!"{b.area}.{b.db}.{b.start}.{b.length}." ++ String.intercalate "+" (b.items.map (toString ·.index))
+        verdict ((Optimizer.plan g m pdu k is).map fun p => String.intercalate "/" (p.map block))
+      | none => "reject"
+    | _, _, _, _ => "reject"
   | ["partnerack", hex] =>
     match payload hex with
     | some data =>
