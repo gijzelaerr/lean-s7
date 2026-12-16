@@ -101,6 +101,13 @@ Trace validation of each model against python-snap7's tests, as s7commplus-lean'
 `tla/trace/resubscribe.py` does for s7commplus, found two s7commplus bugs that the models
 alone did not, so it is the default here.
 
+Done: [tla/](../../tla/README.md) has the four models (`Replay`, `AsyncClient`, `Transfer`,
+`Partner`), checked by TLC in CI. Their events are socket timing that no python-snap7 object
+records, so instead of trace validation each counterexample is replayed against python-snap7
+itself (`tla/trace/`). All four found python-snap7 behaviour: a replayed write overwriting a
+later one, cancelled requests making a later one fail, a failed transfer left open on a live
+connection, and a BSEND block acknowledged before its length is checked.
+
 ## Phases
 
 1. **Measure it** (1 PR). The codec coverage check and `docs/COVERAGE.md`.
