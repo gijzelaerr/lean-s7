@@ -2,13 +2,15 @@
 """Differential fuzzing of the Lean server job model against python-snap7's ``snap7.server``.
 
 Random sets of registered areas (DBs, merkers, inputs, counters, timers, some read-only) are
-given conversations of setup-communication, read-var and write-var jobs, one item or several,
-of every word length and bit addresses included, built with python-snap7's own request builders
-or by hand for multi-item writes, some mutated (byte replacement, insertion, deletion,
-truncation). Each PDU goes to ``Server._process_request`` and to the Lean oracle
-(``s7-lean-decode``, kind ``serverjob``) with the same areas; the reply (or its absence) and
-the areas afterwards must be the same. Jobs the oracle calls outside the model (USER_DATA, PLC
-control, upload and download) are counted and skipped. Optional, local, not run in CI.
+a CPU state and a clock reading are given conversations of setup-communication, read-var and
+write-var jobs, one item or several, of every word length and bit addresses included, and
+USER_DATA jobs (block lists and block info, SZL, get and set clock, security), built with
+python-snap7's own request builders or by hand, some mutated (byte replacement, insertion,
+deletion, truncation). Each PDU goes to ``Server._process_request``, with ``datetime.now()``
+fixed to the clock reading, and to the Lean oracle (``s7-lean-decode``, kind ``serverjob``)
+with the same state; the reply (or its absence), the CPU state and the areas afterwards must be
+the same. Jobs the oracle calls outside the model (PLC control, upload and download) are counted
+and skipped. Optional, local, not run in CI.
 
     lake build s7-lean-decode
     python integration/server_fuzz.py [--seed 1] [--count 400] [--examples 3]
@@ -17,6 +19,7 @@ control, upload and download) are counted and skipped. Optional, local, not run 
 from __future__ import annotations
 
 import argparse
+import datetime as datetime_module
 import logging
 import random
 import struct
@@ -27,7 +30,7 @@ from pathlib import Path
 
 from snap7.datatypes import S7Area, S7WordLen
 from snap7.s7protocol import S7Protocol
-from snap7.server import Server
+from snap7.server import CPUState, Server
 
 ROOT = Path(__file__).resolve().parent.parent
 DECODER = ROOT / ".lake" / "build" / "bin" / "s7-lean-decode"
@@ -177,6 +180,144 @@ def job(
     )
 
 
+def _bcd(value: int) -> int:
+    return (value // 10) << 4 | value % 10
+
+
+def _clock_bytes(rng: random.Random) -> bytes:
+    """Set-clock data: valid, odd or broken."""
+    year = rng.choice([rng.randrange(100), 99, 90, 0, 24])
+    month, day = rng.choice(
+        [
+            (rng.randint(1, 12), rng.randint(1, 28)),
+            (2, 29),
+            (2, 30),
+            (4, 31),
+            (13, 1),
+            (0, 5),
+            (1, 0),
+        ]
+    )
+    fields = [
+        year,
+        month,
+        day,
+        rng.choice([0, 23, 24]),
+        rng.choice([0, 59, 60]),
+        rng.choice([0, 59, 60]),
+    ]
+    ms = rng.randrange(1000)
+    tail = [_bcd(ms // 10), (ms % 10) << 4 | rng.choice([1, 7, 0, 8, 3])]
+    data = bytearray(
+        [0x00, rng.choice([0x19, 0x19, 0x19, 0x20])] + [_bcd(f) for f in fields] + tail
+    )
+    if rng.random() < 0.2:
+        data[rng.randrange(len(data))] = rng.randrange(256)
+    return bytes(data)
+
+
+def _block_number_text(rng: random.Random) -> bytes:
+    alphabet = b"0123456789 _+-\x1c\x1f\t\x00A\x80"
+    if rng.random() < 0.5:
+        return f"{rng.choice([0, 1, 2, 3, 99999]):05d}".encode()
+    return bytes(rng.choice(alphabet) for _ in range(5))
+
+
+def userdata_job(rng: random.Random, protocol: S7Protocol) -> bytes:
+    kind = rng.randrange(12)
+    if kind == 0:
+        return protocol.build_list_blocks_request()
+    if kind == 1:
+        return protocol.build_list_blocks_of_type_request(
+            rng.choice([0x41, 0x38, 0x43])
+        )
+    if kind == 2:
+        return protocol.build_get_block_info_request(
+            rng.choice([0x41, 0x41, 0x38]), rng.choice([0, 1, 2, 5])
+        )
+    if kind == 3:
+        return protocol.build_read_szl_request(
+            rng.choice(
+                [
+                    0x0000,
+                    0x0011,
+                    0x001C,
+                    0x0131,
+                    0x0232,
+                    0x0424,
+                    0x00A0,
+                    rng.randrange(0x10000),
+                ]
+            ),
+            rng.choice([0, 1, 0x0004]),
+        )
+    if kind == 4:
+        return protocol.build_get_clock_request()
+    if kind == 5:
+        return protocol.build_set_clock_request(
+            datetime_module.datetime(  # noqa: DTZ001  (the PLC clock has no zone)
+                rng.randint(1990, 2089), rng.randint(1, 12), rng.randint(1, 28), 1, 2, 3
+            )
+        )
+    if kind == 6:
+        return protocol.build_clear_session_password_request()
+    group = rng.choice([3, 4, 5, 7, 7, 1, 2, 0x0F])
+    sub = rng.choice([1, 2, 3, 0, 4])
+    choice = rng.randrange(6)
+    if choice == 0:
+        data = b""
+    elif choice == 1:
+        data = bytes(rng.randrange(256) for _ in range(rng.randint(1, 3)))
+    elif choice == 2:
+        data = struct.pack(">BBH", 0xFF, 0x09, 10) + _clock_bytes(rng)
+    elif choice == 3:
+        payload = (
+            b"\x30"
+            + bytes([rng.choice([0x41, 0x41, 0x38])])
+            + _block_number_text(rng)
+            + b"A"
+        )
+        data = struct.pack(">BBH", 0xFF, 0x09, len(payload)) + payload
+    elif choice == 4:
+        payload = (
+            bytes([rng.choice([0x41, 0x30, 0x38])])
+            + struct.pack(">H", rng.choice([0, 1, 2]))
+            + b"A"
+        )
+        data = (
+            struct.pack(
+                ">BBH",
+                0x00,
+                rng.choice([0x09, 0x04, 0x00]),
+                len(payload) * rng.choice([1, 8]),
+            )
+            + payload
+        )
+    else:
+        payload = struct.pack(">HH", rng.choice([0x0011, 0x0424, 0x001C, 7]), 0)
+        data = struct.pack(">BBH", 0xFF, 0x09, 4) + payload
+    params = bytes(
+        [
+            0x00,
+            0x01,
+            0x12,
+            rng.choice([4, 8]),
+            0x11,
+            0x40 | group,
+            sub,
+            rng.randrange(256),
+        ]
+    )
+    params = params[: rng.choice([8, 8, 8, 4, 0])]
+    return (
+        struct.pack(
+            ">BBHHHH", 0x32, 7, 0, protocol._next_sequence(), len(params), len(data)
+        )
+        + params
+        + data
+    )
+
+
 def mutate(pdu: bytes, rng: random.Random) -> bytes:
     data = bytearray(pdu)
     op = rng.randrange(5)
@@ -194,10 +335,35 @@ def mutate(pdu: bytes, rng: random.Random) -> bytes:
     return bytes(data)
 
 
+class _FixedClock(datetime_module.datetime):
+    reading = datetime_module.datetime(2026, 12, 16, 17, 5, 9, 123000)  # noqa: DTZ001  (naive, like the server's now())
+
+    @classmethod
+    def now(cls, tz: datetime_module.tzinfo | None = None) -> _FixedClock:
+        r = cls.reading
+        return cls(r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond)
+
+
+def _clock_text(reading: datetime_module.datetime) -> str:
+    fields = [
+        reading.year,
+        reading.month,
+        reading.day,
+        reading.hour,
+        reading.minute,
+        reading.second,
+    ]
+    return ".".join(
+        str(f)
+        for f in [*fields, reading.microsecond // 1000, reading.isoweekday() % 7 + 1]
+    )
+
+
 def python_job(
-    areas: list[tuple[int, int, bool, bytes]], pdu: bytes
-) -> tuple[str, list[tuple[int, int, bool, bytes]]]:
+    cpu: int, areas: list[tuple[int, int, bool, bytes]], pdu: bytes
+) -> tuple[str, int, list[tuple[int, int, bool, bytes]]]:
     server = Server(log=False)
+    server.cpu_state = CPUState(cpu)
     for code, index, read_only, data in areas:
         key = (S7Area(code), index)
         server.memory_areas[key] = bytearray(data)
@@ -211,9 +377,14 @@ def python_job(
     after = [
         (c, i, ro, bytes(server.memory_areas[(S7Area(c), i)])) for c, i, ro, _ in areas
     ]
+    cpu_after = int(server.cpu_state)
     if reply is None:
-        return f"accept silent {_show(after)}", after
-    return f"accept reply {reply.hex() or '-'} {_show(after)}", after
+        return f"accept silent {cpu_after} {_show(after)}", cpu_after, after
+    return (
+        f"accept reply {reply.hex() or '-'} {cpu_after} {_show(after)}",
+        cpu_after,
+        after,
+    )
 
 
 def main() -> int:
@@ -224,19 +395,37 @@ def main() -> int:
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
     rng = random.Random(args.seed)
+    datetime_module.datetime = _FixedClock  # type: ignore[misc]
 
     lines: list[str] = []
     expected: list[str] = []
     for _ in range(args.count):
         areas = _areas(rng)
+        cpu = rng.choice([0, 4, 8])
+        base = datetime_module.date(1990, 1, 1).toordinal()
+        day = datetime_module.date.fromordinal(base + rng.randrange(365 * 100))
+        _FixedClock.reading = datetime_module.datetime(  # noqa: DTZ001  (naive, like the server's now())
+            day.year,
+            day.month,
+            day.day,
+            rng.randrange(24),
+            rng.randrange(60),
+            rng.randrange(60),
+            rng.randrange(1000) * 1000,
+        )
+        clock = _clock_text(_FixedClock.reading)
         protocol = S7Protocol()
         protocol.sequence = rng.randrange(0x10000)
         for _ in range(rng.randint(1, 6)):
-            pdu = job(rng, areas, protocol)
+            pdu = (
+                userdata_job(rng, protocol)
+                if rng.random() < 0.4
+                else job(rng, areas, protocol)
+            )
             if rng.random() < 0.3:
                 pdu = mutate(pdu, rng)
-            lines.append(f"serverjob {_show(areas)} {pdu.hex() or '-'}")
-            answer, areas = python_job(areas, pdu)
+            lines.append(f"serverjob {cpu} {clock} {_show(areas)} {pdu.hex() or '-'}")
+            answer, cpu, areas = python_job(cpu, areas, pdu)
             expected.append(answer)
 
     answers = subprocess.run(
