@@ -203,44 +203,63 @@ private def Client.reconnect (client : Client) : IO Unit := do
   client.applyLifecycleEvent .reconnected
   client.currentPduLength.set setup.pduLength
 
-private partial def Client.exchangeWithRetries (client : Client) (reference : UInt16)
+/-- The retry budget after a failure as a number below `remaining`, so the retry loop ends. -/
+private def retryBudgetBelow (remaining : Nat) (closed : Bool) (kind : ClientErrorKind)
+    (safety : RetrySafety) (allow : Bool) : Option (Fin remaining) :=
+  match h : retryBudgetAfter remaining closed kind safety allow with
+  | none => none
+  | some n => some ⟨n, by
+      have := (retryBudgetAfter_invariants remaining n closed kind safety allow h).2.2.2.2
+      omega⟩
+
+private def Client.exchangeWithRetries (client : Client) (reference : UInt16)
     (request : ByteArray) (remainingRetries : Nat) (reconnectFirst : Bool := false)
     (transferDeadline : Option Nat := none) (safety : RetrySafety := .potentiallyMutating)
     (onReplay : IO Unit := pure ()) (beforeSend : IO Unit := pure ()) : IO S7.Response := do
-  -- Retry only a failure of this already-live operation, not a fresh request
-  -- admitted behind an operation that poisoned or closed the session.
-  unless reconnectFirst || (← client.isConnected) do
-    throw <| ClientError.disconnected "S7 client is disconnected"
-  let attempted ← IO.mkRef false
-  try
-    Transport.checkReceiveDeadline transferDeadline
-    if reconnectFirst then
-      client.reconnect
-    client.exchangeCurrent reference request transferDeadline (do attempted.set true; beforeSend)
-  catch error =>
-    client.closeCurrent
-    let some nextRetries := retryBudgetAfter remainingRetries ((← client.state.get) == .closed)
-        (classifyClientError error) safety client.config.allowPotentiallyMutatingRetries
-      | throw error
-    if ← attempted.get then onReplay
-    client.exchangeWithRetries reference request nextRetries true transferDeadline safety onReplay beforeSend
+  let attempt (reconnect : Bool) : IO (Except (IO.Error × Bool) S7.Response) := do
+    -- Retry only a failure of this already-live operation, not a fresh request
+    -- admitted behind an operation that poisoned or closed the session.
+    unless reconnect || (← client.isConnected) do
+      throw <| ClientError.disconnected "S7 client is disconnected"
+    let attempted ← IO.mkRef false
+    try
+      Transport.checkReceiveDeadline transferDeadline
+      if reconnect then
+        client.reconnect
+      return .ok (← client.exchangeCurrent reference request transferDeadline
+        (do attempted.set true; beforeSend))
+    catch error =>
+      client.closeCurrent
+      return .error (error, ← attempted.get)
+  let next (failure : IO.Error × Bool) (remaining : Nat) : IO (Option (Fin remaining)) := do
+    let budget := retryBudgetBelow remaining ((← client.state.get) == .closed)
+      (classifyClientError failure.1) safety client.config.allowPotentiallyMutatingRetries
+    if budget.isSome && failure.2 then onReplay
+    return budget
+  match ← IOPlan.retryLoop attempt next remainingRetries reconnectFirst with
+  | .ok response => return response
+  | .error (error, _) => throw error
 
-private partial def Client.exchangeBytesWithRetries (client : Client) (reference : UInt16)
+private def Client.exchangeBytesWithRetries (client : Client) (reference : UInt16)
     (request : ByteArray) (remainingRetries : Nat) (reconnectFirst : Bool := false)
     (transferDeadline : Option Nat := none) (safety : RetrySafety := .potentiallyMutating) : IO ByteArray := do
-  unless reconnectFirst || (← client.isConnected) do
-    throw <| ClientError.disconnected "S7 client is disconnected"
-  try
-    Transport.checkReceiveDeadline transferDeadline
-    if reconnectFirst then
-      client.reconnect
-    client.exchangeBytesCurrent reference request transferDeadline
-  catch error =>
-    client.closeCurrent
-    let some nextRetries := retryBudgetAfter remainingRetries ((← client.state.get) == .closed)
-        (classifyClientError error) safety client.config.allowPotentiallyMutatingRetries
-      | throw error
-    client.exchangeBytesWithRetries reference request nextRetries true transferDeadline safety
+  let attempt (reconnect : Bool) : IO (Except IO.Error ByteArray) := do
+    unless reconnect || (← client.isConnected) do
+      throw <| ClientError.disconnected "S7 client is disconnected"
+    try
+      Transport.checkReceiveDeadline transferDeadline
+      if reconnect then
+        client.reconnect
+      return .ok (← client.exchangeBytesCurrent reference request transferDeadline)
+    catch error =>
+      client.closeCurrent
+      return .error error
+  let next (error : IO.Error) (remaining : Nat) : IO (Option (Fin remaining)) := do
+    return retryBudgetBelow remaining ((← client.state.get) == .closed)
+      (classifyClientError error) safety client.config.allowPotentiallyMutatingRetries
+  match ← IOPlan.retryLoop attempt next remainingRetries reconnectFirst with
+  | .ok raw => return raw
+  | .error error => throw error
 
 private def Client.serialized (client : Client) (operation : IO α) : IO α := do
   let gate : IO.Promise Unit ← IO.Promise.new
@@ -305,7 +324,7 @@ private def Client.readUserDataValue (client : Client) (reference : UInt16)
         client.closeCurrent
       throw error
 
-private partial def Client.readSzlFragments (client : Client) (id index : UInt16)
+private def Client.readSzlFragments (client : Client) (id index : UInt16)
     (state : UserDataAssembly.State (16 * 1024 * 1024) 256) (sequence : UInt8)
     (deadline : Option Nat) (dataUnitReference : Option UInt8) : IO ByteArray := do
   let reference ← client.freshReference
@@ -327,9 +346,12 @@ private partial def Client.readSzlFragments (client : Client) (id index : UInt16
     pure response.payload
   let step ← orThrow <| UserDataAssembly.accept state nextPayload response.hasMoreData
   if response.hasMoreData then
+    have : 256 - step.after.count < 256 - state.count := by
+      have := step.count; have := step.after.countBounded; omega
     client.readSzlFragments id index step.after response.sequence deadline (some fragmentReference)
   else
     return step.after.data
+termination_by 256 - state.count
 
 private def Client.readSzlValue (client : Client) (id index : UInt16)
     (decode : S7.Szl → IO α) : IO α :=
@@ -423,7 +445,7 @@ def Client.clearSessionPassword (client : Client) : IO Unit := do
   let request ← inputOrThrow <| S7.encodeClearPassword reference
   discard <| client.exchangeUserData reference S7.securityGroup S7.clearPasswordSubfunction request
 
-private partial def Client.userDataFragments (client : Client) (group subfunction : UInt8)
+private def Client.userDataFragments (client : Client) (group subfunction : UInt8)
     (firstRequest : UInt16 → Except S7.EncodeError ByteArray)
     (state : UserDataAssembly.State (16 * 1024 * 1024) 256)
     (sequence : UInt8) (deadline : Option Nat) (dataUnitReference : Option UInt8) : IO ByteArray := do
@@ -436,9 +458,12 @@ private partial def Client.userDataFragments (client : Client) (group subfunctio
   let fragmentReference ← decodeOrThrow <| S7.correlateUserDataFragment dataUnitReference response
   let step ← orThrow <| UserDataAssembly.accept state response.payload response.hasMoreData
   if response.hasMoreData then
+    have : 256 - step.after.count < 256 - state.count := by
+      have := step.count; have := step.after.countBounded; omega
     client.userDataFragments group subfunction firstRequest step.after response.sequence deadline
       (some fragmentReference)
   else return step.after.data
+termination_by 256 - state.count
 
 def Client.listBlocks (client : Client) : IO S7.BlockCounts := do
   let reference ← client.freshReference
@@ -471,18 +496,21 @@ def Client.getBlockInfo (client : Client) (blockType : S7.BlockType) (number : N
 
 private def uploadSafetyLimit : Nat := 64 * 1024 * 1024
 
-private partial def Client.uploadFragments (client : Client) (uploadId : UInt8)
+private def Client.uploadFragments (client : Client) (uploadId : UInt8)
     (fragmentNumber : Nat) (state : Upload.State uploadSafetyLimit) (deadline : Option Nat) :
     IO (Upload.State uploadSafetyLimit) := do
-  if fragmentNumber >= 65536 then
+  if hlimit : fragmentNumber >= 65536 then
     throw <| ClientError.protocol "block upload exceeded the 65536-fragment safety limit"
-  let reference ← client.freshReference
-  let request ← inputOrThrow <| S7.encodeUpload reference uploadId
-  let response ← client.exchangeWithRetries reference request 0 false deadline
-  let fragment ← decodeOrThrow <| S7.decodeUploadFragment reference response
-  let accepted ← decodeOrThrow <| Upload.accept state fragment
-  if fragment.isLast then return accepted.after
-  client.uploadFragments uploadId (fragmentNumber + 1) accepted.after deadline
+  else
+    let reference ← client.freshReference
+    let request ← inputOrThrow <| S7.encodeUpload reference uploadId
+    let response ← client.exchangeWithRetries reference request 0 false deadline
+    let fragment ← decodeOrThrow <| S7.decodeUploadFragment reference response
+    let accepted ← decodeOrThrow <| Upload.accept state fragment
+    if fragment.isLast then return accepted.after
+    have : 65536 - (fragmentNumber + 1) < 65536 - fragmentNumber := by omega
+    client.uploadFragments uploadId (fragmentNumber + 1) accepted.after deadline
+termination_by 65536 - fragmentNumber
 
 private def Client.uploadBlockValue (client : Client) (blockType : S7.BlockType)
     (number : Nat) (decode : ByteArray → IO α) : IO α :=
@@ -555,22 +583,25 @@ private def Client.sendServerResponse (client : Client) (response : ByteArray) :
     | throw <| ClientError.disconnected "S7 client is disconnected"
   Transport.sendData connection.socket response client.config.operationTimeoutMs
 
-private partial def Client.serveDownloadFragments (client : Client) (blockType : S7.BlockType)
+private def Client.serveDownloadFragments (client : Client) (blockType : S7.BlockType)
     (number : Nat) (blockData : ByteArray) (state : Download.State blockData)
     (maxSlice fragmentNumber : Nat) (deadline : Option Nat) : IO (Download.State blockData) := do
-  if fragmentNumber >= 65536 then
+  if hlimit : fragmentNumber >= 65536 then
     throw <| ClientError.protocol "block download exceeded the 65536-fragment safety limit"
-  let job ← client.receiveServerJob deadline
-  decodeOrThrow <| S7.validateDownloadServiceRequest job S7.downloadFunction blockType number
-  let some fragment := Download.nextFragment blockData state maxSlice
-    | throw <| ClientError.protocol "unexpected PLC download fragment request"
-  let isLast := fragment.after.phase == .awaitingEnd
-  let response ← inputOrThrow <|
-    S7.encodeDownloadFragmentResponse job.reference isLast fragment.chunk
-  Transport.checkReceiveDeadline deadline
-  client.sendServerResponse response
-  if isLast then return fragment.after
-  client.serveDownloadFragments blockType number blockData fragment.after maxSlice (fragmentNumber + 1) deadline
+  else
+    let job ← client.receiveServerJob deadline
+    decodeOrThrow <| S7.validateDownloadServiceRequest job S7.downloadFunction blockType number
+    let some fragment := Download.nextFragment blockData state maxSlice
+      | throw <| ClientError.protocol "unexpected PLC download fragment request"
+    let isLast := fragment.after.phase == .awaitingEnd
+    let response ← inputOrThrow <|
+      S7.encodeDownloadFragmentResponse job.reference isLast fragment.chunk
+    Transport.checkReceiveDeadline deadline
+    client.sendServerResponse response
+    if isLast then return fragment.after
+    have : 65536 - (fragmentNumber + 1) < 65536 - fragmentNumber := by omega
+    client.serveDownloadFragments blockType number blockData fragment.after maxSlice (fragmentNumber + 1) deadline
+termination_by 65536 - fragmentNumber
 
 /-- Download a complete load-memory block returned by `fullUpload`. Classic S7
     download is PLC-driven: after the initial request the PLC asks for each
