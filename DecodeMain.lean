@@ -34,6 +34,8 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                -> accept HEX (the encoded request PDU)
   enc download REF TYPE NUMBER LOADSIZE MC7SIZE | dlfrag REF LAST HEXPAYLOAD | dlended REF
   enc insert REF TYPE NUMBER
+  enc routedcr REF LOCALTSAP SUBNET1 SUBNET2 ADDRESSHEX TARGETTSAP TPDUEXP -> accept HEX (a routed COTP CR)
+  routedtsap HEX               -> accept SUBNET1 SUBNET2 ADDRESSHEX TARGETTSAP (a routed called TSAP)
   dlreq FUNCTION TYPE NUMBER HEX -> accept (a PLC-sent download service job validates)
   enc startupload REF TYPE NUMBER | upload REF ID | endupload REF ID | plcstop REF | plchot REF | plccold REF | compress REF | copyramrom REF
   startupresp REF HEX | endupresp REF HEX | ctrlresp REF FUNCTION HEX -> accept (PLC acknowledgement decodes)
@@ -178,6 +180,14 @@ private def run (line : String) : String :=
   let parts := (line.splitOn " ").filter (· != "")
   let payload (text : String) : Option ByteArray := fromHex text
   match parts with
+  | ["enc", "routedcr", r, localTsap, first, second, address, tsap, exponent] =>
+    match r.toNat?, localTsap.toNat?, first.toNat?, second.toNat?, payload address, tsap.toNat?, exponent.toNat? with
+    | some r, some l, some a, some b, some addr, some t, some e =>
+      let target : Routing.Target := ⟨a, b, addr.toList, t⟩
+      if target.valid then
+        verdict [toHex (ByteArray.mk (Routing.encodeRoutedConnectionRequest r l target (UInt8.ofNat e)).toArray)]
+      else "reject"
+    | _, _, _, _, _, _, _ => "reject"
   | "enc" :: rest => runEncode rest
   | ["userdata", reference, group, sub, hex] =>
     match reference.toNat?, group.toNat?, sub.toNat?, payload hex with
@@ -351,6 +361,14 @@ private def run (line : String) : String :=
         | some v => verdict ([v.year, v.month, v.day, v.weekday, v.hour, v.minute, v.second, v.nanosecond].map toString)
         | none => "reject"
       | _ => "reject"
+  | ["routedtsap", hex] =>
+    match payload hex with
+    | some data =>
+      match Routing.decodeCalledTsap data.toList with
+      | some t => verdict [toString t.subnetFirst, toString t.subnetSecond, toHex (ByteArray.mk t.address.toArray),
+          toString t.tsap]
+      | none => "reject"
+    | none => "reject"
   | ["optimize", g, m, pdu, k, items] =>
     match g.toNat?, m.toNat?, pdu.toNat?, k.toNat? with
     | some g, some m, some pdu, some k =>

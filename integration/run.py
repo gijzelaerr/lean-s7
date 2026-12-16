@@ -36,6 +36,7 @@ from reconnect_faults import run_reconnect_faults
 from resource_stress import run_resource_stress
 from retry_budgets import run_retry_budgets
 from retry_progress import run_retry_progress
+from routing import run_routing
 from scalability_bench import run as run_scalability_bench
 from session_conformance import run as run_session_conformance
 from session_fuzz import run as run_session_fuzz
@@ -1735,6 +1736,7 @@ def main() -> None:
         run_queued_lifecycle(root)
         run_resource_stress(root)
         run_mixed_operations()
+        run_routing()
         run_boundary_operations(root)
         run_overlap_operations(root)
         run_queued_batches(root)

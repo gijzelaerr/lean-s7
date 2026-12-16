@@ -4,6 +4,7 @@ import Std.Async.Timer
 import LeanS7.ClientError
 import LeanS7.TPKT
 import LeanS7.COTP
+import LeanS7.Routing
 
 namespace LeanS7.Transport
 
@@ -265,14 +266,21 @@ def resolveUntil (endpoint : Endpoint) (port : UInt16) (deadline : Option Nat) :
 def resolve (endpoint : Endpoint) (port : UInt16) (timeoutMs : Option Nat := none) : IO (Array SocketAddress) := do
   resolveUntil endpoint port (← receiveDeadline timeoutMs)
 
+/-- The connection request bytes: the plain one, or the routed one naming `route`. -/
+def connectionRequestBytes (request : COTP.ConnectionRequest) (route : Option Routing.Target) : ByteArray :=
+  match route with
+  | none => COTP.encodeConnectionRequest request
+  | some target => ByteArray.mk (Routing.encodeRoutedConnectionRequest request.sourceReference.toNat
+      request.callingTsap.toNat target request.tpduSizeExponent).toArray
+
 private def connectAddress (address : SocketAddress) (request : COTP.ConnectionRequest)
-    (deadline : Option Nat) : IO Connection := do
+    (deadline : Option Nat) (route : Option Routing.Target) : IO Connection := do
   discard <| remainingReceiveTime deadline
   let socket ← TCP.Socket.Client.mk
   try
     awaitUntil deadline "TCP connection" (socket.connect address)
     socket.noDelay
-    let connectionRequest := COTP.encodeConnectionRequest request
+    let connectionRequest := connectionRequestBytes request route
     let frame ← orThrow <| TPKT.encode { payload := connectionRequest }
     sendBytesUntil socket frame deadline "COTP connection request"
     let confirmation ← orThrow <| COTP.decodeConnectionConfirm (← receiveFrameUntil socket deadline)
@@ -292,22 +300,22 @@ private def connectAddress (address : SocketAddress) (request : COTP.ConnectionR
     throw error
 
 private def connectAddresses (addresses : List SocketAddress) (request : COTP.ConnectionRequest)
-    (deadline : Option Nat) : IO Connection := do
+    (deadline : Option Nat) (route : Option Routing.Target) : IO Connection := do
   match addresses with
   | [] => throw <| IO.Error.noSuchThing none 0 "could not connect to any resolved address"
   | address :: rest =>
-      try connectAddress address request deadline
+      try connectAddress address request deadline route
       catch error =>
         if rest.isEmpty || !isRetryableClientError error then throw error
-        connectAddresses rest request deadline
+        connectAddresses rest request deadline route
 
 /-- Deterministic candidate entry point for explicit address selection. All
     distinct candidates share one deadline. Transport failures permit fallback;
     malformed protocol responses do not. -/
 def connectResolvedUntil (addresses : Array SocketAddress) (request : COTP.ConnectionRequest)
-    (deadline : Option Nat) : IO Connection := do
+    (deadline : Option Nat) (route : Option Routing.Target := none) : IO Connection := do
   discard <| remainingReceiveTime deadline
-  connectAddresses (uniqueAddresses addresses).toList request deadline
+  connectAddresses (uniqueAddresses addresses).toList request deadline route
 
 def connectResolved (addresses : Array SocketAddress) (request : COTP.ConnectionRequest)
     (timeoutMs : Option Nat := none) : IO Connection := do
@@ -316,9 +324,9 @@ def connectResolved (addresses : Array SocketAddress) (request : COTP.Connection
 /-- Includes resolution, all TCP candidates, request send, and COTP confirmation
     in the same absolute connection budget. -/
 def connectUntil (endpoint : Endpoint) (port : UInt16) (request : COTP.ConnectionRequest)
-    (deadline : Option Nat) : IO Connection := do
+    (deadline : Option Nat) (route : Option Routing.Target := none) : IO Connection := do
   let addresses ← resolveUntil endpoint port deadline
-  connectResolvedUntil addresses request deadline
+  connectResolvedUntil addresses request deadline route
 
 def connect (endpoint : Endpoint) (port : UInt16) (request : COTP.ConnectionRequest)
     (timeoutMs : Option Nat := none) : IO Connection := do

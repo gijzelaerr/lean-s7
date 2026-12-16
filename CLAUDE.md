@@ -34,6 +34,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   item-coverage and PDU-fit proofs; not used by the client.
 - `LeanS7/DateTime.lean`: DATE, TOD, LTOD, LDT, TIME, LTIME, S5TIME, DT, DTL, CHAR and WCHAR values with
   round-trip and canonical-form proofs; not used by the client.
+- `LeanS7/Routing.lean`: routed connection requests (S7 subnet ID and target address in 28-byte TSAPs, libnodave's
+  layout) with round-trip proofs; `ClientConfig.route` sends them.
 - `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
   `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.
