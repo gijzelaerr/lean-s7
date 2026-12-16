@@ -36,6 +36,9 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/Routing.lean`: routed connection requests (S7 subnet ID and target address in 28-byte TSAPs, libnodave's
   layout) with round-trip proofs; `ClientConfig.route` sends them.
+- `LeanS7/TagValue.lean`: the values in a tag's bytes as python-snap7's `decode_tag`/`encode_tag` read and
+  write them (BOOL arrays bit by bit), with round-trip, exact-size and kept-bits proofs; used by
+  `Client.readTag` and `Client.writeTag`.
 - `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
   `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.

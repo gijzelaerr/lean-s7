@@ -118,14 +118,18 @@ def textType (datatype : List Char) : Option (List Char × Nat) :=
     else none
   | none => none
 
-/-- `Tag.size`: the bytes a tag covers, if its type has a known size. -/
+/-- `Tag.size`: the bytes a tag covers, if its type has a known size. A BOOL array is packed
+    bit by bit from the tag's bit on, as in a data block (python-snap7 since
+    gijzelaerr/python-snap7#1043). -/
 def Tag.size (t : Tag) : Option Nat :=
   match textType t.datatype with
   | some (kind, length) =>
     if kind = fstringType then some (length * t.count)
     else if kind = stringType then some ((2 + length) * t.count)
     else some ((4 + 2 * length) * t.count)
-  | none => (fixedSizes.lookup t.datatype).map (· * t.count)
+  | none =>
+    if t.datatype = boolType then some ((t.bit + t.count + 7) / 8)
+    else (fixedSizes.lookup t.datatype).map (· * t.count)
 
 /-- `_parse_type`: `INT` or `INT[5]` as datatype and count. -/
 def parseType (typePart : List Char) : Except String (List Char × Nat) := do

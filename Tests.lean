@@ -862,6 +862,16 @@ def testS7ManagementVectors : IO Unit := do
     "routed connection request differs from libnodave's layout"
   check (Routing.decodeCalledTsap ([1, 6, 1, 2, 0x01, 0x52, 0, 0, 0, 0x13, 1, 9] ++ List.replicate 14 0 ++ [1, 2])
       == none) "routed TSAP with bytes in its address padding accepted"
+  let boolTag : TagAddress.Tag := { area := .db, db := 1, offset := 0, bit := 6, datatype := "BOOL".toList, count := 4 }
+  check (boolTag.size == some 2) "BOOL[4] from bit 6 should cover two bytes"
+  check (TagValue.decodeTag boolTag [0xC0, 0x01] ==
+      some [.bool true, .bool true, .bool true, .bool false]) "BOOL array not read bit by bit"
+  check (TagValue.encodeTag boolTag [0x5A, 0xA4] [.bool true, .bool false, .bool true, .bool true] ==
+      some [0x5A, 0xA7]) "BOOL array write changed other bits"
+  let intTag : TagAddress.Tag := { area := .db, db := 1, offset := 4, bit := 0, datatype := "INT".toList, count := 2 }
+  check (TagValue.encodeTag intTag [] [.int (-2), .int 300] == some [0xFF, 0xFE, 0x01, 0x2C]) "INT[2] misencoded"
+  check (TagValue.encodeTag intTag [] [.int 40000, .int 0] == none) "INT of 40000 accepted"
+  check (TagValue.decodeTag intTag [0xFF, 0xFE, 0x01] == none) "short INT[2] accepted"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))
