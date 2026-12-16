@@ -1098,6 +1098,11 @@ def testPartner : IO Unit := do
   check (hex (Partner.encodeBsend next) ==
     "320700001235000c000e000112081246010705010000ff09000a1206130000000001aabb") "following data unit"
   check (hex (Partner.encodeAck ⟨0x1234, 7, 0⟩) == "320700001234000c00040001120812860107000000000a000000") "ack"
+  -- _build_partner_data_pdu_u(b"\x01\x02\x03", b"\xaa\xbb", item_count=2, r_id=0x11223344)
+  let usend : Partner.UsendFrame := ⟨0, 0x11223344, [[1, 2, 3], [0xaa, 0xbb]]⟩
+  check (hex (Partner.encodeUsend usend) ==
+    "320700000000000a001200011206130011223344ff020002000400180102030000040010aabb") "USEND frame"
+  check ((Partner.decodeUsend (Partner.encodeUsend usend)).toOption == some usend) "USEND reads back"
   check ((Partner.decodeBsend (Partner.encodeBsend first)).toOption == some first) "first unit reads back"
   check ((Partner.decodeBsend (Partner.encodeBsend next)).toOption == some next) "following unit reads back"
   let frame := Partner.encodeBsend next
