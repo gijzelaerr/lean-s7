@@ -25,6 +25,7 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   partner HEX                  -> accept PDUREF SEQUENCE DUREF LAST RID BLOCKLENGTH PAYLOADHEX
                                   (a BSEND data frame; LAST 1 for the last data unit, BLOCKLENGTH `-` when absent)
   partnerack HEX               -> accept PDUREF SEQUENCE ERRORCODE
+  usend HEX                    -> accept PDUREF RID ITEMHEX ...  (a USEND frame, one to four data blocks, `-` empty)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
                                   LENTHDR and N_DR then the records)
@@ -394,6 +395,14 @@ private def run (line : String) : String :=
       match Partner.decodeBsend data.toList with
       | .ok u => verdict [toString u.pduRef, toString u.sequence, toString u.duRef, if u.last then "1" else "0",
           toString u.rId, (u.blockLength.map toString).getD "-", toHex (ByteArray.mk u.payload.toArray)]
+      | .error _ => "reject"
+    | none => "reject"
+  | ["usend", hex] =>
+    match payload hex with
+    | some data =>
+      match Partner.decodeUsend data.toList with
+      | .ok f => verdict ([toString f.pduRef, toString f.rId] ++
+          f.items.map fun x => if x.isEmpty then "-" else toHex (ByteArray.mk x.toArray))
       | .error _ => "reject"
     | none => "reject"
   | ["diagbuf", hex] =>

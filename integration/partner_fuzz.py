@@ -5,7 +5,8 @@ BSEND data frames and acknowledgements built by python-snap7's own ``_build_part
 and ``_build_partner_ack`` are mutated deterministically (byte replacement, insertion,
 deletion, truncation and length-field changes) and read by the Lean oracle
 (``s7-lean-decode``, kinds ``partner`` and ``partnerack``) and by python-snap7's
-``_parse_partner_data_pdu`` and ``_parse_partner_ack``:
+``_parse_partner_data_pdu`` and ``_parse_partner_ack``; USEND frames built by
+``_build_partner_data_pdu_u`` (one to four data blocks) likewise, kind ``usend``:
 
 * ``both-reject`` / ``both-accept-equal``  agreement;
 * ``lean-rejects``    Lean refuses, python-snap7 accepts: the Lean decoder is strict, so
@@ -13,9 +14,8 @@ deletion, truncation and length-field changes) and read by the Lean oracle
 * ``python-rejects``  python-snap7 refuses, Lean accepts;
 * ``accept-different`` both accept but read different fields.
 
-``python-rejects`` and ``accept-different`` are disagreements to explain. python-snap7
-also reads USEND frames, which the Lean model does not; a frame it reads as USEND counts
-as ``lean-rejects (usend)``. The acknowledgement parser of python-snap7 accepts almost
+``python-rejects`` and ``accept-different`` are disagreements to explain. A frame python-snap7
+reads as the other kind (USEND for ``partner``, BSEND for ``usend``) counts as a rejection. The acknowledgement parser of python-snap7 accepts almost
 anything and returns (-1, -1) for what is not a BSEND acknowledgement; only accepted
 acknowledgements with a known PDU reference are compared. Optional, local, not run in CI.
 
@@ -82,6 +82,22 @@ def seed_acks(rng: random.Random) -> list[bytes]:
     ]
 
 
+def seed_usend(rng: random.Random) -> list[bytes]:
+    frames = []
+    for _ in range(12):
+        count = rng.randint(1, 4)
+        blocks = [
+            bytes(rng.randrange(256) for _ in range(rng.choice([0, 1, 2, 3, 7, 40])))
+            for _ in range(4)
+        ]
+        frames.append(
+            _partner(1)._build_partner_data_pdu_u(
+                *blocks, item_count=count, r_id=rng.randrange(0, 2**32)
+            )
+        )
+    return frames
+
+
 def mutate(frame: bytes, rng: random.Random) -> bytes:
     data = bytearray(frame)
     for _ in range(rng.randint(1, 2)):
@@ -100,6 +116,14 @@ def mutate(frame: bytes, rng: random.Random) -> bytes:
             index = rng.choice([6, 7, 8, 9, 24, 25])
             if index < len(data):
                 data[index] = (data[index] + rng.choice([-2, -1, 1, 2])) & 0xFF
+        elif op == 4 and len(data) >= 24:
+            # a USEND data block header: transport size, bit length or block count
+            index = rng.choice([22, 23, 25, 26, 27])
+            data[index] = (
+                rng.choice([0, 1, 2, 3, 4, 5, 8, 0x09, 0xFF])
+                if index != 23
+                else rng.randrange(6)
+            )
         elif len(data) > 23:
             data[rng.choice([17, 19, 21, 22, 23])] = rng.choice(
                 [0, 1, 2, 0xFF, 0x09, 0x0A]
@@ -139,6 +163,21 @@ def python_frame(frame: bytes) -> str:
     return "accept " + " ".join(str(field) for field in fields)
 
 
+def python_usend(frame: bytes) -> str:
+    try:
+        p1, p2, p3, p4, r_id, pdu_ref, _, _, _, _, frame_type = _partner(
+            1
+        )._parse_partner_data_pdu(frame)
+    except Exception:
+        return "reject"
+    if frame_type == 0:
+        return "bsend"
+    items = [p1, p2, p3, p4][:frame_type]
+    return "accept " + " ".join(
+        [str(pdu_ref), str(r_id)] + [(p or b"").hex() or "-" for p in items]
+    )
+
+
 def python_ack(frame: bytes) -> str:
     try:
         pdu_ref, sequence = _partner(1)._parse_partner_ack(frame)
@@ -170,8 +209,12 @@ def classify(lean: str, python: str) -> str:
     if lean == "reject" and python == "reject":
         return "both-reject"
     if lean == "reject":
-        return "lean-rejects (usend)" if python == "usend" else "lean-rejects"
-    if python in ("reject", "usend"):
+        return (
+            f"lean-rejects ({python})"
+            if python in ("usend", "bsend")
+            else "lean-rejects"
+        )
+    if python in ("reject", "usend", "bsend"):
         return "python-rejects"
     return "both-accept-equal" if lean == python else "accept-different"
 
@@ -185,7 +228,11 @@ def main() -> int:
     rng = random.Random(args.seed)
 
     inputs: list[tuple[str, bytes]] = []
-    for kind, seeds in (("partner", seed_frames(rng)), ("partnerack", seed_acks(rng))):
+    for kind, seeds in (
+        ("partner", seed_frames(rng)),
+        ("partnerack", seed_acks(rng)),
+        ("usend", seed_usend(rng)),
+    ):
         for seed in seeds:
             inputs.append((kind, seed))
             inputs.extend((kind, mutate(seed, rng)) for _ in range(args.per_seed))
@@ -204,6 +251,8 @@ def main() -> int:
     for (kind, frame), lean in zip(inputs, answers):
         if kind == "partner":
             python = python_frame(frame)
+        elif kind == "usend":
+            python = python_usend(frame)
         else:
             python = python_ack(frame)
             lean = lean_ack(lean)

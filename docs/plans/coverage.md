@@ -60,7 +60,7 @@ stays outside this definition.
 | nodeS7 tag rendering | Done: `TagRender.renderNodeS7`, round trip on the tags nodeS7 can name, fuzzed against `_render_nodes7` | Round trip on the subset python-snap7 can render | 1 PR |
 | `util/db.py` layout specification (`parse_specification`, `DB`, `Row`) | Done: `DbSpec` parses the text and gives `Row.get_value`'s offsets; `DbLayout` leaves written as a specification read back at their STEP 7 offsets; fuzzed against python-snap7 | Parse the specification into `DbLayout` declarations; fuzz against python-snap7 | 1 PR |
 | LOGO! writes | Done: `Logo.encodeVm` with size, round-trip, canonical and kept-bits theorems, fuzzed against `Logo.write()` | Value packing for bit, byte, word and double-word writes | 1 PR |
-| Partner USEND and the BSEND fragment sequence | Single BSEND frames | USEND frames; sequence numbers and reassembly to the announced length | 2 PRs |
+| Partner USEND and the BSEND fragment sequence | USEND done: `Partner.encodeUsend`/`decodeUsend` with round-trip and canonical theorems, fuzzed; fragment sequence open | USEND frames; sequence numbers and reassembly to the announced length | 2 PRs |
 | PPI (S7-200 serial, `ppi.py`) | None | Frame codecs and checksum; serial IO stays a trust boundary | 2 PRs |
 | Discovery (`discovery.py`, PN-DCP) | None | Identify request and response codecs with round-trip and canonical theorems; raw-socket IO stays a trust boundary | 2 PRs |
 | Server (`snap7/server`) | None | A pure job handler: decode each request, answer from registered areas and CPU state; prove every reply is accepted by the client's decoders and a read returns what the last write stored | 4 PRs |

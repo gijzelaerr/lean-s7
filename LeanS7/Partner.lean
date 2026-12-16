@@ -25,7 +25,12 @@ unit is read back from its bytes. `decodeBsend_canonical` proves the converse: a
 no other spelling of a data unit. `decodeAck_encodeAck` and `decodeAck_canonical` do the
 same for acknowledgements.
 
-Frames are byte lists here. USEND frames are not modelled.
+USEND frames (`Partner.u_send`) carry one to four data blocks in one PDU, without
+acknowledgement or fragments: `encodeUsend` is `_build_partner_data_pdu_u` and `decodeUsend` the
+strict reading of `_parse_partner_data_pdu`'s USEND branch, with `decodeUsend_encodeUsend` and
+`decodeUsend_canonical` as for BSEND.
+
+Frames are byte lists here.
 -/
 
 namespace LeanS7.Partner
@@ -285,6 +290,231 @@ theorem decodeAck_canonical (bytes : List UInt8) (a : Ack) (h : decodeAck bytes 
     · exact seq.toNat_lt
     · simp only [val16]; have := e0.toNat_lt; have := e1.toNat_lt; omega
     · simp only [encodeAck, be16_val16, uint8_ofNat_toNat_eq]; rfl
+  · cases h
+
+/-! ## USEND -/
+
+/-- One USEND frame: up to four data blocks for the partner's URCV with the same R-ID. -/
+structure UsendFrame where
+  /-- The S7 header's PDU reference; python-snap7 sends 0. -/
+  pduRef : Nat
+  rId : Nat
+  items : List (List UInt8)
+  deriving DecidableEq, Repr
+
+/-- One data block: unknown byte 0, transport size 4 (bits), its length in bits, the bytes. -/
+def usendItem (x : List UInt8) : List UInt8 := [0x00, 0x04] ++ be16 (x.length * 8) ++ x
+
+/-- The fill byte after a data block of odd length, when another block follows. -/
+def usendPad (x : List UInt8) : List UInt8 := if x.length % 2 = 1 then [0x00] else []
+
+def usendItems : List (List UInt8) → List UInt8
+  | [] => []
+  | [x] => usendItem x
+  | x :: y :: rest => usendItem x ++ usendPad x ++ usendItems (y :: rest)
+
+def usendData (f : UsendFrame) : List UInt8 := [0xFF, 0x02] ++ be16 f.items.length ++ usendItems f.items
+
+/-- `Partner._build_partner_data_pdu_u`. -/
+def encodeUsend (f : UsendFrame) : List UInt8 :=
+  [0x32, 0x07, 0x00, 0x00] ++ be16 f.pduRef ++ be16 10 ++ be16 (usendData f).length ++
+    [0x00, 0x01, 0x12, 0x06, 0x13, 0x00] ++ be32 f.rId ++ usendData f
+
+/-- The data blocks of a USEND frame: `n` more blocks, each a length in whole bytes, a fill
+    byte 0 after an odd one that another follows, nothing after the last. -/
+def decodeUsendItems : Nat → List UInt8 → Except String (List (List UInt8))
+  | 0, _ => .error "no data block"
+  | n + 1, 0x00 :: 0x04 :: l0 :: l1 :: rest =>
+    if val16 l0 l1 % 8 ≠ 0 then .error "a length that is not whole bytes" else
+    if rest.length < val16 l0 l1 / 8 then .error "data block too short" else
+    let x := rest.take (val16 l0 l1 / 8)
+    let r := rest.drop (val16 l0 l1 / 8)
+    if n = 0 then (if r = [] then .ok [x] else .error "bytes after the last data block")
+    else if x.length % 2 = 1 then
+      match r with
+      | 0x00 :: r' => (x :: ·) <$> decodeUsendItems n r'
+      | _ => .error "missing fill byte"
+    else (x :: ·) <$> decodeUsendItems n r
+  | _ + 1, _ => .error "not a USEND data block"
+
+/-- The strict reading of a USEND frame. -/
+def decodeUsend : List UInt8 → Except String UsendFrame
+  | 0x32 :: 0x07 :: 0x00 :: 0x00 :: r0 :: r1 :: p0 :: p1 :: d0 :: d1 ::
+      0x00 :: 0x01 :: 0x12 :: 0x06 :: 0x13 :: 0x00 :: i0 :: i1 :: i2 :: i3 :: 0xFF :: 0x02 :: c0 :: c1 :: rest =>
+    if val16 p0 p1 ≠ 10 then .error "parameter length" else
+    if rest.length + 4 ≠ val16 d0 d1 then .error "data length" else
+    if val16 c0 c1 < 1 ∨ 4 < val16 c0 c1 then .error "one to four data blocks" else
+    (fun items => UsendFrame.mk (val16 r0 r1) (val16 i0 i1 * 65536 + val16 i2 i3) items) <$>
+      decodeUsendItems (val16 c0 c1) rest
+  | _ => .error "not a USEND frame"
+
+/-- The fields fit their wire widths, there are one to four blocks, each under 8192 bytes, and
+    the data section fits its 16-bit length. -/
+structure UsendFrame.WellFormed (f : UsendFrame) : Prop where
+  pduRef : f.pduRef < 65536
+  rId : f.rId < 4294967296
+  count : 1 ≤ f.items.length ∧ f.items.length ≤ 4
+  itemLength : ∀ x ∈ f.items, x.length < 8192
+  dataLength : (usendData f).length < 65536
+
+theorem decodeUsendItems_usendItems : ∀ (items : List (List UInt8)), items ≠ [] → (∀ x ∈ items, x.length < 8192) →
+    decodeUsendItems items.length (usendItems items) = .ok items
+  | [], h, _ => absurd rfl h
+  | [x], _, hl => by
+    have hx := hl x (by simp)
+    simp only [usendItems, usendItem, be16, List.length_singleton, List.cons_append, List.nil_append]
+    simp only [decodeUsendItems, val16_be16_mod]
+    rw [if_neg (by omega), if_neg (by omega)]
+    simp [show x.length * 8 % 65536 / 8 = x.length by omega]
+  | x :: y :: rest, _, hl => by
+    have hx := hl x (by simp)
+    have ih := decodeUsendItems_usendItems (y :: rest) (by simp) (fun z hz => hl z (List.mem_cons_of_mem _ hz))
+    simp only [usendItems, usendItem, usendPad, be16, List.length_cons, List.cons_append, List.nil_append,
+      List.append_assoc]
+    simp only [List.length_cons] at ih
+    simp only [decodeUsendItems, val16_be16_mod]
+    rw [if_neg (by omega), if_neg (by simp; omega)]
+    have hk : x.length * 8 % 65536 / 8 = x.length := by omega
+    simp only [hk, List.take_left', List.drop_left', Nat.add_one_ne_zero, ite_false]
+    by_cases ho : x.length % 2 = 1
+    · simp [ho, ih]; rfl
+    · simp [ho, ih]; rfl
+
+/-- Every well-formed USEND frame is read back from its bytes. -/
+theorem decodeUsend_encodeUsend (f : UsendFrame) (h : f.WellFormed) : decodeUsend (encodeUsend f) = .ok f := by
+  obtain ⟨pduRef, rId, items⟩ := f
+  obtain ⟨hr, hi, ⟨hc1, hc4⟩, hl, hd⟩ := h
+  simp only at hr hi hc1 hc4 hl hd
+  have hne : items ≠ [] := by intro h; subst h; simp at hc1
+  have hitems := decodeUsendItems_usendItems items hne hl
+  simp only [usendData, List.length_append, List.length_cons, List.length_nil, be16_length] at hd
+  simp only [encodeUsend, usendData, be32, be16, List.cons_append, List.nil_append,
+    List.length_append, List.length_cons, be16_length]
+  simp only [decodeUsend, val16_be16_mod]
+  rw [if_neg (by omega), if_neg (by simp; omega), if_neg (by omega)]
+  rw [show items.length % 65536 = items.length by omega, hitems]
+  simp only [Functor.map, Except.map, Except.ok.injEq, UsendFrame.mk.injEq]
+  exact ⟨by omega, by omega, trivial⟩
+
+/-- Every block `decodeUsendItems` returns is under 8192 bytes, there are as many as asked, and
+    the bytes are exactly their encoding. -/
+theorem decodeUsendItems_canonical : ∀ (n : Nat) (bytes : List UInt8) (items : List (List UInt8)),
+    decodeUsendItems n bytes = .ok items →
+    items.length = n ∧ (∀ x ∈ items, x.length < 8192) ∧ usendItems items = bytes
+  | 0, _, _, h => by simp [decodeUsendItems] at h
+  | n + 1, bytes, items, h => by
+    unfold decodeUsendItems at h
+    split at h
+    · exfalso; omega
+    · rename_i m l0 l1 rest heq
+      have : n = m := by omega
+      subst this
+      have hv := val16_lt l0 l1
+      split at h
+      · cases h
+      rename_i h8
+      split at h
+      · cases h
+      rename_i hlen
+      have htake : (rest.take (val16 l0 l1 / 8)).length = val16 l0 l1 / 8 := by simp; omega
+      have hbe : be16 ((rest.take (val16 l0 l1 / 8)).length * 8) = [l0, l1] := by
+        rw [htake, show val16 l0 l1 / 8 * 8 = val16 l0 l1 by omega, be16_val16]
+      have hsplit := List.take_append_drop (val16 l0 l1 / 8) rest
+      split at h
+      · rename_i hn
+        subst hn
+        dsimp only at h
+        split at h
+        · rename_i hr
+          cases h
+          refine ⟨rfl, by simp; omega, ?_⟩
+          simp only [usendItems, usendItem, hbe]
+          conv => rhs; rw [← hsplit]
+          rw [hr]; simp
+        · cases h
+      · rename_i hn
+        obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+        dsimp only at h
+        split at h
+        · rename_i ho
+          split at h
+          · rename_i r' hr
+            cases hd : decodeUsendItems (m + 1) r' with
+            | error e => rw [hd] at h; cases h
+            | ok tail =>
+              rw [hd] at h
+              cases h
+              obtain ⟨hlen', hl', he'⟩ := decodeUsendItems_canonical (m + 1) r' tail hd
+              obtain ⟨y, ys, rfl⟩ : ∃ y ys, tail = y :: ys := by
+                cases tail with
+                | nil => simp at hlen'
+                | cons y ys => exact ⟨y, ys, rfl⟩
+              refine ⟨by simp [hlen'], ?_, ?_⟩
+              · intro x hx
+                simp only [List.mem_cons] at hx
+                rcases hx with rfl | hx
+                · simp; omega
+                · exact hl' x (by simp [hx])
+              · simp only [usendItems, usendItem, usendPad, hbe, ho, ite_true, he']
+                conv => rhs; rw [← hsplit]
+                rw [hr]; simp
+          · cases h
+        · rename_i ho
+          cases hd : decodeUsendItems (m + 1) (rest.drop (val16 l0 l1 / 8)) with
+          | error e => rw [hd] at h; cases h
+          | ok tail =>
+            rw [hd] at h
+            cases h
+            obtain ⟨hlen', hl', he'⟩ := decodeUsendItems_canonical (m + 1) _ tail hd
+            obtain ⟨y, ys, rfl⟩ : ∃ y ys, tail = y :: ys := by
+              cases tail with
+              | nil => simp at hlen'
+              | cons y ys => exact ⟨y, ys, rfl⟩
+            refine ⟨by simp [hlen'], ?_, ?_⟩
+            · intro x hx
+              simp only [List.mem_cons] at hx
+              rcases hx with rfl | hx
+              · simp; omega
+              · exact hl' x (by simp [hx])
+            · simp only [usendItems, usendItem, usendPad, hbe, ho, ite_false, he']
+              conv => rhs; rw [← hsplit]
+              simp
+    · cases h
+
+/-- A frame `decodeUsend` accepts is exactly the encoding of what it returns, and that frame is
+    well formed. -/
+theorem decodeUsend_canonical (bytes : List UInt8) (f : UsendFrame) (h : decodeUsend bytes = .ok f) :
+    f.WellFormed ∧ encodeUsend f = bytes := by
+  unfold decodeUsend at h
+  split at h
+  · rename_i r0 r1 p0 p1 d0 d1 i0 i1 i2 i3 c0 c1 rest
+    split at h
+    · cases h
+    rename_i hp
+    split at h
+    · cases h
+    rename_i hd
+    split at h
+    · cases h
+    rename_i hc
+    cases hi : decodeUsendItems (val16 c0 c1) rest with
+    | error e => rw [hi] at h; cases h
+    | ok items =>
+      rw [hi] at h
+      cases h
+      obtain ⟨hlen, hl, he⟩ := decodeUsendItems_canonical _ _ _ hi
+      dsimp only
+      have hdl : (usendData ⟨val16 r0 r1, val16 i0 i1 * 65536 + val16 i2 i3, items⟩).length = val16 d0 d1 := by
+        simp only [usendData, he, List.length_append, List.length_cons, List.length_nil, be16_length]
+        omega
+      refine ⟨⟨val16_lt _ _, ?_, by show 1 ≤ items.length ∧ items.length ≤ 4; omega, hl,
+        by rw [hdl]; exact val16_lt _ _⟩, ?_⟩
+      · show val16 i0 i1 * 65536 + val16 i2 i3 < 4294967296
+        have := val16_lt i0 i1; have := val16_lt i2 i3; omega
+      · rw [encodeUsend, hdl]
+        simp only [usendData, he, hlen, be16_val16, be32_val]
+        rw [be16_eq _ (val16 p0 p1) (by omega), be16_val16]
+        simp
   · cases h
 
 end LeanS7.Partner
