@@ -1103,6 +1103,14 @@ def testPartner : IO Unit := do
   check (hex (Partner.encodeUsend usend) ==
     "320700000000000a001200011206130011223344ff020002000400180102030000040010aabb") "USEND frame"
   check ((Partner.decodeUsend (Partner.encodeUsend usend)).toOption == some usend) "USEND reads back"
+  -- b_send with a 40-byte PDU: 4 bytes, then 6 per fragment
+  let block : List UInt8 := (List.range 15).map UInt8.ofNat
+  check ((Partner.chunks 4 6 block).map List.length == [4, 6, 5]) "BSEND fragments"
+  let units := Partner.bsendUnits 40 9 1 7 (Partner.nextSeq 255) block
+  check (units.map (·.sequence) == [0, 1, 1] && units.map (·.last) == [false, false, true]) "BSEND sequence numbers"
+  match Partner.recvLoop (.init 255) (units.map .bsend) with
+  | .ok (.block d, st) => check (d == block && st.acks == [(9, 1), (9, 1), (9, 1)]) "BSEND reassembly"
+  | _ => check false "BSEND reassembly"
   check ((Partner.decodeBsend (Partner.encodeBsend first)).toOption == some first) "first unit reads back"
   check ((Partner.decodeBsend (Partner.encodeBsend next)).toOption == some next) "following unit reads back"
   let frame := Partner.encodeBsend next
