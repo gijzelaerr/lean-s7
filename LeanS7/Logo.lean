@@ -288,4 +288,36 @@ theorem parseVm_access_size (s : List Char) (a : VmAddress) (h : parseVm s = .ok
       | [], h => cases h
     omega
 
+/-! ## Read values -/
+
+/-- `decodeVm` returns a value exactly when it gets as many bytes as `access` reads. -/
+theorem decodeVm_isSome_iff (a : VmAddress) (data : List UInt8) :
+    (decodeVm a data).isSome ↔ data.length = a.access.2 := by
+  rcases a with ⟨kind, start⟩
+  cases kind <;>
+    rcases data with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, rest⟩⟩⟩⟩⟩ <;>
+    simp [decodeVm, VmAddress.access]
+
+/-- The value a LOGO! read returns lies in its type's range: 0 or 1 for a bit, an unsigned
+    byte, and a signed 16- or 32-bit integer for a word or double word. -/
+theorem decodeVm_range (a : VmAddress) (data : List UInt8) (v : Int)
+    (h : decodeVm a data = some v) :
+    match a.kind with
+    | .bit => 0 ≤ v ∧ v ≤ 1
+    | .byte => 0 ≤ v ∧ v ≤ 255
+    | .word => -32768 ≤ v ∧ v ≤ 32767
+    | .dword => -2147483648 ≤ v ∧ v ≤ 2147483647 := by
+  rcases a with ⟨kind, start⟩
+  cases kind <;>
+    rcases data with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, rest⟩⟩⟩⟩⟩ <;>
+    simp [decodeVm] at h <;> subst h <;> simp only
+  · refine ⟨Int.emod_nonneg _ (by decide), ?_⟩
+    have := Int.emod_lt_of_pos ((b0.toNat : Int) / 2 ^ (start % 8)) (by decide : (0 : Int) < 2)
+    omega
+  · have := b0.toNat_lt; omega
+  · have := b0.toNat_lt; have := b1.toNat_lt
+    unfold signed; split <;> simp_all <;> omega
+  · have := b0.toNat_lt; have := b1.toNat_lt; have := b2.toNat_lt; have := b3.toNat_lt
+    unfold signed; split <;> simp_all <;> omega
+
 end LeanS7.Logo

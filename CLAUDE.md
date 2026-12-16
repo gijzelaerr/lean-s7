@@ -28,6 +28,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/RetryPolicy.lean`: conservative operation-aware replay policy.
 - `LeanS7/WriteProgress.lean`: structured acknowledged/rejected/uncertain wire writes.
 - `LeanS7/ValueCodecAssurance.lean`: actual surrounded value-codec round-trip proofs.
+- `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
+  `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.
 - `LeanS7/Download.lean`: PLC-driven download phases and fragment-prefix proofs.
 - `LeanS7/Upload.lean`: upload phases, bounded accumulation, and completion proofs.

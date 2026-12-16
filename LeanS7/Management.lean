@@ -107,6 +107,16 @@ theorem encodedUserDataHeader_size (reference : UInt16)
   · rw [encodeUserDataHeader, ite_eq_left (Nat.lt_of_not_ge hp)] at hencode
     contradiction
 
+/-- Decode exactly one USER_DATA request PDU, as a client sends it. Its header and
+    sections have the job layout and only the PDU type (offset 1) differs, so the
+    request is checked for that type and then decoded by the strict `decodeJob`. -/
+def decodeUserDataRequest (pdu : ByteArray) : Except DecodeError Job := do
+  if pdu.size < 2 then
+    throw (.unexpectedEnd 0 2 pdu.size)
+  if pdu.get! 1 != userDataType then
+    throw (.invalidField 1 s!"expected S7 USER_DATA, got {pdu.get! 1}")
+  decodeJob (pdu.set! 1 jobType)
+
 def userDataParameters (group subfunction sequence : UInt8)
     (continuation : Bool) : ByteArray :=
   if continuation then

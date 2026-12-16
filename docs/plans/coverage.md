@@ -1,8 +1,9 @@
 # Plan: full coverage of python-snap7
 
 Status (2026-12-16): the owner decided the scope (decision 1). Phase 1 is done: the axiom
-audit's codec coverage check and [COVERAGE.md](../COVERAGE.md), 80 of 109 codecs stated in a
-theorem. The baseline is s7-lean d3ceda7 and python-snap7 e3b8911.
+audit's codec coverage check and [COVERAGE.md](../COVERAGE.md). Phase 2's request encoders
+are done (`RequestEncoderAssurance`, 24 of 25; the session-password encoder stays listed):
+106 of 110 codecs are stated in a theorem. The baseline is s7-lean d3ceda7 and python-snap7 e3b8911.
 
 This plan follows s7commplus-lean's `docs/plans/coverage.md`, which took s7commplus-lean
 to full coverage of the Python s7commplus package. It widens the
@@ -70,7 +71,7 @@ stays outside this definition.
 | Gap | What to prove | Size |
 | --- | --- | --- |
 | No codec coverage check | Port s7commplus-lean's check to `s7-lean-axioms` and add `docs/COVERAGE.md`: every `decode*`, `encode*` and `parse*` appears in a theorem or is listed with a reason | 1 PR |
-| Request encoders in no theorem (`encodeReadSzl`, `encodePlcStop`, `encodeSetClock`, `encodeStartUpload`, `encodeDeleteBlock`, `encodeSetPassword`, `encodeConnectionRequest` and about 23 more) | Each decodes back through the job decoder to its parameters, with its exact length | 2 to 3 PRs |
+| Request encoders in no theorem (`encodeReadSzl`, `encodePlcStop`, `encodeSetClock`, `encodeStartUpload`, `encodeDeleteBlock`, `encodeSetPassword`, `encodeConnectionRequest` and about 23 more) | Each decodes back through the job decoder to its parameters, with its exact length | done, except `encodePassword` |
 | Typed SZL records | Field meaning, not only extent, where a public layout fixes it | 1 PR |
 
 ## Gaps: implementations
