@@ -63,6 +63,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   reassembles it, with PDU-fit and reassembly proofs; not used by the client.
 - `LeanS7/Ppi.lean`: S7-200 PPI serial frames (SD1, SD2, SD3, SC) as python-snap7's `snap7.ppi` writes,
   decodes and reads them from a byte stream, with round-trip and canonical-form proofs; not used by the client.
+- `LeanS7/PpiExchange.lean`: `PPITransport.exchange` (acknowledge, poll, retries) on a byte stream and the S7-200
+  requests `PPIClient.read_area`/`write_area` send, with reply, write-bound and frame-fit proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is

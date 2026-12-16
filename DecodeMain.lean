@@ -34,6 +34,11 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   ppiread HEX                  -> accept TYPE DST SRC CTL PAYLOADHEX RESTHEX  (PPITransport._read_frame on the
                                   byte stream HEX: one frame and the bytes left after it), or
                                   accept error timeout|protocol RESTHEX when it raises
+  ppiexchange STATION LOCAL RETRIES PDUHEX STREAMHEX -> accept WRITES RESULT RESTHEX  (PPITransport.exchange of
+                                  PDUHEX with the serial port reading STREAMHEX; WRITES the frames written, comma-
+                                  separated, or `-`; RESULT ok:PAYLOADHEX, connection, protocol or value)
+  ppireq read REF AREA START COUNT PDU | ppireq write REF AREA START DATAHEX PDU -> accept HEX  (the S7 PDU
+                                  PPIClient.read_area or write_area sends; AREA s sm ai aq i q m v c t)
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
@@ -459,6 +464,32 @@ private def run (line : String) : String :=
         | "sd3" => Ppi.encodeSd3 d s c data.toList
         | _ => .error "unknown kind"
       match r with
+      | .ok bytes => verdict [bytesHex bytes]
+      | .error _ => "reject"
+    | _, _, _, _ => "reject"
+  | ["ppiexchange", station, localStation, retries, pduHex, streamHex] =>
+    match station.toNat?, localStation.toNat?, retries.toNat?, payload pduHex, payload streamHex with
+    | some st, some lo, some r, some pdu, some stream =>
+      let (w, result, rest) := Ppi.exchange ⟨st, lo, r⟩ pdu.toList stream.toList
+      let writes := if w.isEmpty then "-" else ",".intercalate (w.map bytesHex)
+      let res := match result with
+        | .ok p => "ok:" ++ bytesHex p
+        | .error .connection => "connection"
+        | .error .protocol => "protocol"
+        | .error .value => "value"
+      verdict [writes, res, bytesHex rest]
+    | _, _, _, _, _ => "reject"
+  | ["ppireq", op, ref, area, start, arg, pdu] =>
+    let area? : Option Ppi.Area := match area with
+      | "s" => some .s | "sm" => some .sm | "ai" => some .ai | "aq" => some .aq | "i" => some .i
+      | "q" => some .q | "m" => some .m | "v" => some .v | "c" => some .c | "t" => some .t | _ => none
+    match ref.toNat?, area?, start.toNat?, pdu.toNat? with
+    | some r, some a, some st, some p =>
+      let result := match op, arg.toNat?, payload arg with
+        | "read", some count, _ => Ppi.readRequest r a st count p
+        | "write", _, some data => Ppi.writeRequest r a st data.toList p
+        | _, _, _ => .error "bad request"
+      match result with
       | .ok bytes => verdict [bytesHex bytes]
       | .error _ => "reject"
     | _, _, _, _ => "reject"

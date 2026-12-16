@@ -1105,6 +1105,22 @@ def testPpi : IO Unit := do
     "PPI repeated length checked"
   let read := Ppi.readFrame [0x10, 0x02, 0x00, 0x5C, 0x5E, 0x16, 0xE5]
   check (read.1.toOption == some (.sd1 2 0 0x5C) && read.2 == [0xE5]) "PPI stream read"
+  -- PPITransport.exchange: SC acknowledgement, one poll, the reply
+  let link : Ppi.Link := ⟨2, 0, 3⟩
+  let reply := Ppi.frameBytes (.sd2 0 2 0x08 [0x32, 0x03])
+  let (w, r, rest) := Ppi.exchange link [0x32, 0x01] (0xE5 :: reply ++ [0x16])
+  check (w.map hex == ["6805056802006c3201a116", "1002005c5e16"] && r.toOption == some [0x32, 0x03] && rest == [0x16])
+    "PPI exchange"
+  let (w, r, _) := Ppi.exchange link [0x32, 0x01] [0xE5, 0xE5, 0xE5]
+  check (w.map hex == ["6805056802006c3201a116", "1002005c5e16", "1002007c7e16", "1002005c5e16"] &&
+    r.toOption.isNone) "PPI exchange toggles the poll and times out"
+  -- PPIClient.read_area and write_area requests, from python-snap7
+  check ((Ppi.readRequest 5 .v 10 4 240).toOption.map hex == some "320100000005000e00000401120a10020004000184000050")
+    "PPI V read request"
+  check ((Ppi.writeRequest 5 .c 3 [0, 1, 0, 2] 240).toOption.map hex ==
+    some "320100000005000e00080501120a101e000200001e0000030004002000010002") "PPI counter write request"
+  check ((Ppi.readRequest 5 .ai 0 115 246).toOption.isNone && (Ppi.writeRequest 5 .ai 0 [1] 240).toOption.isNone)
+    "PPI requests refuse what does not fit"
 
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
