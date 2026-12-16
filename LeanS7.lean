@@ -25,4 +25,5 @@ import LeanS7.DbLayout
 import LeanS7.TagAddress
 import LeanS7.Logo
 import LeanS7.Partner
+import LeanS7.Diagnostic
 import LeanS7.RequestEncoderAssurance

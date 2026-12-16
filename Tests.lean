@@ -831,6 +831,15 @@ def testS7ManagementVectors : IO Unit := do
     "unexpected S7 password encoding"
   check (match S7.encodePassword "" with | .error _ => true | _ => false)
     "empty session password was accepted"
+  let diagRecord : List UInt8 := [0x43, 0x02, 0xff, 0x84, 0, 0, 0, 0, 0, 0, 0, 1,
+    0x26, 0x10, 0x07, 0x12, 0x30, 0x45, 0x00, 0x02]
+  let diagSzl : S7.Szl := S7.Szl.mk 0x00A0 0 20 2 (ByteArray.mk (diagRecord ++ diagRecord).toArray)
+  check (match Diagnostic.parseDiagnosticBuffer diagSzl with
+    | .ok [e, _] => e.eventId == 0x4302 && e.info == [0xff, 0x84, 0, 0, 0, 0, 0, 0, 0, 1] &&
+        e.timestamp == [0x26, 0x10, 0x07, 0x12, 0x30, 0x45, 0x00, 0x02]
+    | _ => false) "diagnostic buffer record misread"
+  check (match Diagnostic.parseDiagnosticBuffer (S7.Szl.mk 0x00A0 0 28 1 (ByteArray.mk (List.replicate 28 0).toArray)) with
+    | .error _ => true | _ => false) "diagnostic buffer with 28-byte records was accepted"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))

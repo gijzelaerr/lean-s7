@@ -12,6 +12,7 @@ import LeanS7.Lifecycle
 import LeanS7.Correlation
 import LeanS7.RetryPolicy
 import LeanS7.WriteProgress
+import LeanS7.Diagnostic
 
 namespace LeanS7
 
@@ -361,6 +362,11 @@ def Client.getCpInfo (client : Client) : IO S7.CpInfo := do
 
 def Client.getProtection (client : Client) : IO S7.Protection := do
   client.readSzlValue 0x0232 4 fun szl => orThrow <| S7.parseProtection szl
+
+/-- The CPU's diagnostic buffer (SZL 0x00A0, index 0), newest entry first, as
+    python-snap7's `read_diagnostic_buffer()` returns it. -/
+def Client.readDiagnosticBuffer (client : Client) : IO (List Diagnostic.Entry) := do
+  client.readSzlValue 0x00A0 0 fun szl => orThrow <| Diagnostic.parseDiagnosticBuffer szl
 
 def Client.getCpuState (client : Client) : IO S7.CpuState := do
   client.readSzlValue 0x0424 0 fun szl => orThrow <| S7.parseCpuState szl
