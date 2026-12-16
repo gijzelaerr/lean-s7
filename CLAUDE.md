@@ -51,6 +51,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/Value.lean`: typed DB values, bits, STRING, and WSTRING codecs.
 - `LeanS7/TagAddress.lean`: PLC4X and nodeS7 tag-address parsing and PLC4X rendering, with
   the round-trip proof; not used by the client.
+- `LeanS7/TagRender.lean`: nodeS7 tag text as python-snap7's `_render_nodes7` writes it, with the round trip
+  on the tags nodeS7 can name; not used by the client.
 - `LeanS7/Logo.lean`: LOGO! VM addresses (`V10.3`, `VW20`) as python-snap7's LOGO! client
   parses them, their DB 1 ranges and read values, with the round-trip proof; not used by the client.
 - `LeanS7/Partner.lean`: partner (peer-to-peer) BSEND data frames and acknowledgements as

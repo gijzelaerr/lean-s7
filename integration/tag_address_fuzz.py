@@ -5,7 +5,8 @@ Valid PLC4X and nodeS7 addresses are mutated deterministically (character replac
 insertion, deletion, duplication, truncation, case and whitespace changes) and parsed by
 the Lean oracle (``s7-lean-decode``, kind ``tag``) and by ``snap7.tags.parse_tag``, in
 strict and in lenient mode. The dialect, area, DB number, offset, bit, datatype text,
-count and the PLC4X rendering of each accepted address are compared:
+count and the PLC4X rendering of each accepted address are compared, and so is its nodeS7
+rendering (kind ``noderender`` against ``_render_nodes7``):
 
 * ``both-reject`` / ``both-accept-equal``  agreement;
 * ``lean-rejects``    Lean refuses, python-snap7 accepts: expected only for input with
@@ -30,7 +31,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from snap7.tags import NodeS7Tag, _render_plc4x, parse_tag
+from snap7.tags import NodeS7Tag, _render_nodes7, _render_plc4x, parse_tag
 from snap7.type import Area
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -136,6 +137,14 @@ def python_verdict(address: str, strict: bool) -> str:
     return "accept " + " ".join(fields)
 
 
+def python_render(address: str, strict: bool) -> str:
+    try:
+        rendered = _render_nodes7(parse_tag(address, strict=strict))
+    except Exception:
+        return "reject"
+    return "accept " + rendered.encode().hex()
+
+
 def classify(lean: str, python: str) -> str:
     if lean == "reject" and python == "reject":
         return "both-reject"
@@ -162,35 +171,51 @@ def main() -> int:
                 inputs.append((mutate(seed, rng), strict))
 
     request = "".join(
-        f"tag {1 if strict else 0} {address.encode().hex() or '-'}\n"
+        f"{kind} {1 if strict else 0} {address.encode().hex() or '-'}\n"
+        for kind in ("tag", "noderender")
         for address, strict in inputs
     )
     answers = subprocess.run(
         [str(DECODER)], input=request, capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    if len(answers) != len(inputs):
-        print(f"oracle answered {len(answers)} of {len(inputs)} lines", file=sys.stderr)
+    if len(answers) != 2 * len(inputs):
+        print(
+            f"oracle answered {len(answers)} of {2 * len(inputs)} lines",
+            file=sys.stderr,
+        )
         return 2
+    renders = answers[len(inputs) :]
 
     counts: Counter[str] = Counter()
     examples: defaultdict[str, list[str]] = defaultdict(list)
     unexplained = 0
-    for (address, strict), lean in zip(inputs, answers):
-        python = python_verdict(address, strict)
-        group = classify(lean, python)
-        if group == "lean-rejects" and not address.isascii():
-            group = "lean-rejects (non-ASCII)"
+    checks = [
+        (address, strict, lean, python_verdict(address, strict), "")
+        for (address, strict), lean in zip(inputs, answers)
+    ]
+    checks += [
+        (address, strict, lean, python_render(address, strict), "nodeS7 render: ")
+        for (address, strict), lean in zip(inputs, renders)
+    ]
+    for address, strict, lean, python, label in checks:
+        group = label + classify(lean, python)
+        if group.endswith("lean-rejects") and not address.isascii():
+            group += " (non-ASCII)"
         counts[group] += 1
-        if group in ("lean-rejects", "python-rejects", "accept-different"):
+        if group.removeprefix(label) in (
+            "lean-rejects",
+            "python-rejects",
+            "accept-different",
+        ):
             unexplained += 1
         examples[group].append(
             f"{address!r} strict={strict}: lean {lean} | python {python}"
         )
 
-    print(f"{len(inputs)} inputs, seed {args.seed}")
+    print(f"{len(inputs)} inputs, each parsed and rendered as nodeS7, seed {args.seed}")
     for group, count in sorted(counts.items()):
         print(f"  {group:26} {count}")
-        if group not in ("both-reject", "both-accept-equal"):
+        if not group.endswith(("both-reject", "both-accept-equal")):
             for line in sorted(examples[group], key=len)[: args.examples]:
                 print(f"      {line}")
     return 1 if unexplained else 0

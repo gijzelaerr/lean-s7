@@ -1031,6 +1031,19 @@ def testTagAddress : IO Unit := do
       tag .input 0 3 0 "INT", tag .output 0 2 7 "BOOL"] do
     check ((TagAddress.parsePlc4x (TagAddress.renderPlc4x t)).toOption == some t) s!"{String.ofList (TagAddress.renderPlc4x t)}"
   check (String.ofList (TagAddress.renderPlc4x (tag .db 1 10 0 "REAL" 5)) == "DB1:10:REAL[5]") "PLC4X text"
+  -- nodeS7 text as python-snap7's _render_nodes7 writes it
+  let node (t : TagAddress.Tag) := String.ofList (TagAddress.renderNodeS7 t)
+  for (t, text) in [(tag .db 1 0 3 "BOOL", "DB1,X0.3"), (tag .db 1 4 0 "INT", "DB1,I4"),
+      (tag .db 2 10 0 "STRING[20]", "DB2,S10.20"), (tag .db 2 0 0 "WSTRING[5]", "DB2,WS0.5"),
+      (tag .marker 0 7 1 "BOOL", "M7.1"), (tag .marker 0 20 0 "WORD", "MW20"), (tag .input 0 3 0 "BYTE", "IB3"),
+      (tag .output 0 8 0 "ULINT", "QULI8")] do
+    check (node t == text) s!"nodeS7 text of {text}"
+    check ((TagAddress.parseNodeS7 (TagAddress.renderNodeS7 t)).toOption == some t) s!"{text} reads back"
+  -- python-snap7 keeps the length as written, and has no nodeS7 text for these
+  check (node (tag .db 1 0 0 "STRING[020]") == "DB1,S0.020") "STRING[020] keeps its length text"
+  check (node (tag .db 1 0 0 "FSTRING[4]") == "DB1,WS0.4") "FSTRING renders as WS, as python-snap7 does"
+  check (node (tag .db 1 0 0 "UINT") == "DB1,UINT0") "UINT has no typecode"
+  check (node (tag .db 1 0 0 "REAL" 5) == "DB1,R0") "arrays lose their count"
 
 /-- LOGO! VM addresses: what python-snap7's parse_address and Logo.read() return. -/
 def testLogo : IO Unit := do
