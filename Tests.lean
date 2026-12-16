@@ -1085,6 +1085,27 @@ def testLogo : IO Unit := do
   check (Logo.encodeVm ⟨.byte, 0⟩ 256 0 == none && Logo.encodeVm ⟨.byte, 0⟩ (-1) 0 == none) "byte range"
 /-- Partner BSEND frames: the bytes python-snap7's _build_partner_data_pdu and
     _build_partner_ack send. -/
+def testPpi : IO Unit := do
+  let hex (bytes : List UInt8) : String := String.join (bytes.map fun b =>
+    let d := "0123456789abcdef".toList
+    String.ofList [d[b.toNat / 16]!, d[b.toNat % 16]!])
+  -- golden frames from python-snap7's encode_sd1, encode_sd2 and encode_sd3
+  check ((Ppi.encodeSd1 2 0 0x5C).toOption.map hex == some "1002005c5e16") "PPI SD1 frame"
+  check ((Ppi.encodeSd2 2 0 0x6C [0x32, 0x01]).toOption.map hex == some "6805056802006c3201a116") "PPI SD2 frame"
+  check ((Ppi.encodeSd3 2 0 0x6C ((List.range 8).map UInt8.ofNat)).toOption.map hex ==
+    some "a202006c00010203040506078a16") "PPI SD3 frame"
+  check ((Ppi.encodeSd1 127 0 0).toOption.isNone && (Ppi.encodeSd3 2 0 0 [1]).toOption.isNone &&
+    (Ppi.encodeSd2 2 0 0 (List.replicate 247 0)).toOption.isNone) "PPI encoders refuse bad input"
+  check ((Ppi.decodeFrame [0xE5]).toOption == some .sc) "PPI SC"
+  check ((Ppi.decodeFrame [0x68, 0x05, 0x05, 0x68, 0x02, 0x00, 0x6C, 0x32, 0x01, 0xA1, 0x16]).toOption ==
+    some (.sd2 2 0 0x6C [0x32, 0x01])) "PPI SD2 reads back"
+  check ((Ppi.decodeFrame [0x68, 0x05, 0x05, 0x68, 0x02, 0x00, 0x6C, 0x32, 0x01, 0xA2, 0x16]).toOption.isNone)
+    "PPI checksum checked"
+  check ((Ppi.decodeFrame [0x68, 0x05, 0x06, 0x68, 0x02, 0x00, 0x6C, 0x32, 0x01, 0xA1, 0x16]).toOption.isNone)
+    "PPI repeated length checked"
+  let read := Ppi.readFrame [0x10, 0x02, 0x00, 0x5C, 0x5E, 0x16, 0xE5]
+  check (read.1.toOption == some (.sd1 2 0 0x5C) && read.2 == [0xE5]) "PPI stream read"
+
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
     let digits := Nat.toDigits 16 b.toNat
@@ -1173,6 +1194,7 @@ def main : IO Unit := do
   testTagAddress
   testLogo
   testPartner
+  testPpi
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&
