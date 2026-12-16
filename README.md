@@ -381,7 +381,7 @@ Optional checks need extra tools and are not part of the library.
 
 | Evidence | How to run | What it shows | Report |
 | --- | --- | --- | --- |
-| Checked theorems | `lake exe lean-s7-axioms` | Every theorem (1,437) uses only standard axioms; every theorem the docs cite exists. | [completeness matrix](docs/COMPLETENESS.md) |
+| Checked theorems | `lake exe lean-s7-axioms` | Every theorem (1,437) uses only standard axioms; every theorem the docs cite exists; every codec is stated in a theorem or listed in [COVERAGE.md](docs/COVERAGE.md). | [completeness matrix](docs/COMPLETENESS.md) |
 | Conformance corpus | `lake exe lean-s7-conformance ...`, [release](https://github.com/gijzelaerr/lean-s7/releases/tag/corpus-v1-1.1.0) | Versioned, language-neutral vectors generated from the Lean model. | [corpus README](conformance/v1/README.md) |
 | Emulator, peers, native Snap7 | `python integration/run.py` (also on Windows) | The client against python-snap7's emulator, scripted fault peers and the official native Snap7 server. | [native interop](reports/native-interop-2026-09-24.md) |
 | python-snap7 differential | `python integration/python_snap7_consumer.py` | 590 corpus cases (every array; 113 added for conversations, continuations and operations) against python-snap7; a reviewed baseline per version. | [3.8.0](reports/python-snap7-3.8.0-2026-12-09.md), [3.5.0](reports/python-snap7-3.5.0-2026-11-19.md), [3.4.0](reports/python-snap7-3.4.0-2026-11-08.md), [3.3.1](reports/python-snap7-3.3.1-2026-11-02.md), [3.2.1](reports/python-snap7-3.2.1-2026-10-07.md), [fixes verified](reports/python-snap7-fixes-verified-2026-10-07.md) |

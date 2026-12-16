@@ -1,7 +1,8 @@
 # Plan: full coverage of python-snap7
 
-Status (2026-12-16): proposed. The owner decided the scope (decision 1). Nothing below
-is implemented yet. The baseline is lean-s7 d3ceda7 and python-snap7 e3b8911.
+Status (2026-12-16): the owner decided the scope (decision 1). Phase 1 is done: the axiom
+audit's codec coverage check and [COVERAGE.md](../COVERAGE.md), 80 of 109 codecs stated in a
+theorem. The baseline is lean-s7 d3ceda7 and python-snap7 e3b8911.
 
 This plan follows s7commplus-lean's `docs/plans/coverage.md`, which took s7commplus-lean
 to full coverage of the Python s7commplus package. It widens the
