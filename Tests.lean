@@ -845,6 +845,16 @@ def testS7ManagementVectors : IO Unit := do
   check (optPlan.map (·.map fun b => (b.start, b.length, b.items.map (·.index))) ==
       [[(0, 8, [1, 0])], [(100, 300, [2])]])
     "unexpected read optimizer plan"
+  check (DateTime.decodeDt [0x26, 0x02, 0x19, 0x12, 0x30, 0x45, 0x12, 0x33] ==
+      some (DateTime.Dt.mk 2026 2 19 12 30 45 123 3)) "DATE_AND_TIME misread"
+  check (DateTime.decodeDt [0x26, 0x02, 0x30, 0x12, 0x30, 0x45, 0x12, 0x33] == none) "DT of 30 February accepted"
+  check (DateTime.decodeDtl [0x07, 0xEA, 12, 16, 4, 12, 30, 45, 0x07, 0x5B, 0xCD, 0x15] ==
+      some (DateTime.Dtl.mk 2026 12 16 4 12 30 45 123456789)) "DTL misread"
+  check (DateTime.decodeS5Time [0x21, 0x23] == some 123000) "S5TIME misread"
+  check (DateTime.encodeS5Time 500 == [0x00, 0x50] && DateTime.encodeS5Time 123000 == [0x21, 0x23])
+    "S5TIME base not the finest"
+  check (DateTime.decodeTime [0xFF, 0xFF, 0xFC, 0x18] == some (-1000)) "TIME misread"
+  check (DateTime.decodeDate [0xFF, 0x63] == none) "DATE after 2168-12-31 accepted"
   check (isOkEq (S7.encodePlcStop 10) (bytes #[
     0x32, 1, 0, 0, 0, 10, 0, 16, 0, 0,
     0x29, 0, 0, 0, 0, 0, 9, 0x50, 0x5f, 0x50, 0x52, 0x4f, 0x47, 0x52, 0x41, 0x4d]))

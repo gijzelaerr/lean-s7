@@ -54,7 +54,7 @@ stays outside this definition.
 | --- | --- | --- | --- |
 | `read_diagnostic_buffer` (SZL 0x00A0) | Done: `Diagnostic`, `Client.readDiagnosticBuffer`, `integration/diagnostic_fuzz.py`; found two python-snap7 bugs (gijzelaerr/python-snap7#1041) | | done |
 | `connect_routed` (routing TSAPs, subnet) | None | Routing parameters in the COTP connection request, round trip, client option | 1 PR |
-| DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Integers, REAL/LREAL, bits, STRING and WSTRING | `Value` codecs with round trips over the ranges python-snap7 accepts; value corpus | 2 PRs |
+| DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Done except fixed strings: `DateTime`, `integration/value_fuzz.py` (52,800 values, none read differently) | Fixed strings | done |
 | `read_tag`, `write_tag`, `read_tags` | `TagAddress` parses tags; the client does not use it | Client operations over `readMulti`/`writeMulti`, typed by the tag's datatype | 1 PR |
 | `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | Done: `Optimizer` (`plan_items`, `plan_fits`), `integration/optimizer_fuzz.py`: 12,000 plans identical to python-snap7's | | done |
 | nodeS7 tag rendering | Parsing only | Round trip on the subset python-snap7 can render | 1 PR |
