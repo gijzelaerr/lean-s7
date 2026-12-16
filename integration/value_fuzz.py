@@ -87,7 +87,7 @@ def lean_value(kind: str, fields: list[str]) -> Any:
     if kind == "ltod":
         return timedelta(microseconds=n[0] // 1000)
     if kind == "ldt":
-        return datetime(1970, 1, 1) + timedelta(microseconds=n[0] // 1000)
+        return datetime(1970, 1, 1) + timedelta(microseconds=n[0] // 1000)  # noqa: DTZ001 (python-snap7 uses naive datetimes)
     if kind == "time":
         return format_time(n[0])
     if kind == "ltime":
@@ -97,12 +97,12 @@ def lean_value(kind: str, fields: list[str]) -> Any:
         return str(timedelta(milliseconds=n[0]))
     if kind == "dt":
         year, month, day, hour, minute, second, ms, _ = n
-        return datetime(year, month, day, hour, minute, second, ms * 1000).isoformat(
+        return datetime(year, month, day, hour, minute, second, ms * 1000).isoformat(  # noqa: DTZ001 (python-snap7 uses naive datetimes)
             timespec="microseconds"
         )
     if kind == "dtl":
         year, month, day, _, hour, minute, second, ns = n
-        return datetime(year, month, day, hour, minute, second, ns // 1000)
+        return datetime(year, month, day, hour, minute, second, ns // 1000)  # noqa: DTZ001 (python-snap7 uses naive datetimes)
     return chr(n[0])
 
 
@@ -158,7 +158,7 @@ def random_bytes(kind: str, rng: random.Random) -> bytes:
 
 def setter_bytes(kind: str, rng: random.Random) -> bytes:
     buffer = bytearray(SIZES[kind])
-    moment = datetime(1970, 1, 1) + timedelta(
+    moment = datetime(1970, 1, 1) + timedelta(  # noqa: DTZ001 (python-snap7 uses naive datetimes)
         microseconds=rng.randrange(0, 292 * 365 * 86400 * 10**6)
     )
     if kind == "date":
@@ -187,7 +187,7 @@ def setter_bytes(kind: str, rng: random.Random) -> bytes:
     elif kind == "s5time":
         setters.set_s5time(buffer, 0, timedelta(milliseconds=rng.randrange(9990001)))
     elif kind == "dt":
-        stamp = datetime(rng.randrange(1990, 2090), 1, 1) + timedelta(
+        stamp = datetime(rng.randrange(1990, 2090), 1, 1) + timedelta(  # noqa: DTZ001 (python-snap7 uses naive datetimes)
             microseconds=rng.randrange(365 * 86400 * 10**6)
         )
         setters.set_dt(buffer, 0, stamp.replace(year=min(stamp.year, 2089)))
