@@ -14,6 +14,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   (HEX: a UTF-8 tag address; STRICT 1 or 0, as parse_tag's strict)
   noderender STRICT HEX        -> accept NODES7HEX       (the tag's nodeS7 text, as python-snap7's
                                   _render_nodes7 writes it)
+  dbspec HEX                   -> accept NAMEHEX:INDEXHEX:TYPEHEX:OFFSET ...
+                                  (python-snap7's parse_specification on the UTF-8 text HEX, in order;
+                                  OFFSET Row.get_value's BYTE or BYTE.BIT, `-` when it refuses the index)
   logo HEX DATAHEX             -> accept KIND START OFFSET SIZE RENDERHEX VALUE
                                   (HEX: a UTF-8 LOGO! VM address; VALUE: Logo.read() on DATAHEX, `-`
                                   when DATAHEX is not SIZE bytes)
@@ -346,6 +349,17 @@ private def run (line : String) : String :=
       match TagAddress.parseTag address.toList (strict == "1") with
       | .ok (_, t) => verdict [toHex (String.ofList (TagAddress.renderNodeS7 t)).toUTF8]
       | .error _ => "reject"
+    | none => "reject"
+  | ["dbspec", hex] =>
+    match payload hex >>= String.fromUTF8? with
+    | some text =>
+      let h (cs : List Char) := if cs.isEmpty then "-" else toHex (String.ofList cs).toUTF8
+      let off (e : DbSpec.Entry) := match DbSpec.rowOffset e with
+        | some (b, some bit) => s!"{b}.{bit}"
+        | some (b, none) => toString b
+        | none => "-"
+      verdict ((DbSpec.parseSpecification text.toList).map fun e =>
+        s!"{h e.name}:{h e.index}:{h e.type}:{off e}")
     | none => "reject"
   | ["logo", hex, dataHex] =>
     match payload hex >>= String.fromUTF8?, payload dataHex with
