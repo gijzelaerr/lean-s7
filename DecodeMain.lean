@@ -12,6 +12,8 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   clock HEX                    -> accept YEAR MONTH DAY HOUR MINUTE SECOND MILLISECOND WEEKDAY
   tag STRICT HEX               -> accept DIALECT AREA DB OFFSET BIT DATATYPEHEX COUNT PLC4XHEX
                                   (HEX: a UTF-8 tag address; STRICT 1 or 0, as parse_tag's strict)
+  noderender STRICT HEX        -> accept NODES7HEX       (the tag's nodeS7 text, as python-snap7's
+                                  _render_nodes7 writes it)
   logo HEX DATAHEX             -> accept KIND START OFFSET SIZE RENDERHEX VALUE
                                   (HEX: a UTF-8 LOGO! VM address; VALUE: Logo.read() on DATAHEX, `-`
                                   when DATAHEX is not SIZE bytes)
@@ -336,6 +338,13 @@ private def run (line : String) : String :=
           | .db => "DB" | .marker => "MK" | .input => "PE" | .output => "PA"
         verdict [if dialect == .plc4x then "plc4x" else "nodes7", area, toString t.db, toString t.offset,
           toString t.bit, text t.datatype, toString t.count, text (TagAddress.renderPlc4x t)]
+      | .error _ => "reject"
+    | none => "reject"
+  | ["noderender", strict, hex] =>
+    match payload hex >>= String.fromUTF8? with
+    | some address =>
+      match TagAddress.parseTag address.toList (strict == "1") with
+      | .ok (_, t) => verdict [toHex (String.ofList (TagAddress.renderNodeS7 t)).toUTF8]
       | .error _ => "reject"
     | none => "reject"
   | ["logo", hex, dataHex] =>

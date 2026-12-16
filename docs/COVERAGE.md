@@ -25,11 +25,10 @@ comparisons (`NativeRequestTests`) stand in:
 
 - `LeanS7.S7.encodePassword`
 
-Tag parsing outside the proved PLC4X round trip; the differential fuzzer against
-python-snap7 stands in until the nodeS7 round trip (plan phase 3):
+Dialect dispatch, outside the proved PLC4X and nodeS7 round trips; the differential fuzzer
+against python-snap7 stands in:
 
-- `LeanS7.TagAddress.parseNodeS7`, `LeanS7.TagAddress.parseNodeS7Upper`,
-  `LeanS7.TagAddress.parseDialect`
+- `LeanS7.TagAddress.parseDialect`
 
 ## Trust boundaries
 

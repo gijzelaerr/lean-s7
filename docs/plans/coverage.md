@@ -57,7 +57,7 @@ stays outside this definition.
 | DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Done except fixed strings: `DateTime`, `integration/value_fuzz.py` (52,800 values, none read differently) | Fixed strings | done |
 | `read_tag`, `write_tag`, `read_tags` | Done: `TagValue` (every fixed-size type and STRING, FSTRING, WSTRING), `Client.readTag`, `Client.readTags`, `Client.writeTag`, `integration/tag_operations.py`, `integration/tag_value_fuzz.py` (23,200 tags, none read or written differently); found python-snap7's BOOL-array bug (gijzelaerr/python-snap7#1043) | | done |
 | `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | Done: `Optimizer` (`plan_items`, `plan_fits`), `integration/optimizer_fuzz.py`: 12,000 plans identical to python-snap7's | | done |
-| nodeS7 tag rendering | Parsing only | Round trip on the subset python-snap7 can render | 1 PR |
+| nodeS7 tag rendering | Done: `TagRender.renderNodeS7`, round trip on the tags nodeS7 can name, fuzzed against `_render_nodes7` | Round trip on the subset python-snap7 can render | 1 PR |
 | `util/db.py` layout specification (`parse_specification`, `DB`, `Row`) | `DbLayout` models STEP 7's layout, not python-snap7's specification text | Parse the specification into `DbLayout` declarations; fuzz against python-snap7 | 1 PR |
 | LOGO! writes | Reads only | Value packing for bit, byte, word and double-word writes | 1 PR |
 | Partner USEND and the BSEND fragment sequence | Single BSEND frames | USEND frames; sequence numbers and reassembly to the announced length | 2 PRs |
