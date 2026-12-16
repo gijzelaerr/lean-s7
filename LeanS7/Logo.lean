@@ -320,4 +320,182 @@ theorem decodeVm_range (a : VmAddress) (data : List UInt8) (v : Int)
   · have := b0.toNat_lt; have := b1.toNat_lt; have := b2.toNat_lt; have := b3.toNat_lt
     unfold signed; split <;> simp_all <;> omega
 
+/-! ## Written values -/
+
+/-- `struct.pack(">H", u)` for `u < 65536`. -/
+def wordBytes (u : Nat) : List UInt8 := [UInt8.ofNat (u / 256), UInt8.ofNat (u % 256)]
+
+/-- `struct.pack(">L", u)` for `u < 2 ^ 32`. -/
+def dwordBytes (u : Nat) : List UInt8 :=
+  [UInt8.ofNat (u / 16777216), UInt8.ofNat (u / 65536 % 256), UInt8.ofNat (u / 256 % 256), UInt8.ofNat (u % 256)]
+
+/-- The byte with bit `k` set (`value > 0`) or cleared, as `|=` and `&= ~` leave it. -/
+def setBit (n k : Nat) (on : Bool) : Nat :=
+  let isSet := n / 2 ^ k % 2 = 1
+  if on then (if isSet then n else n + 2 ^ k) else (if isSet then n - 2 ^ k else n)
+
+/-- `Logo.write()`'s bytes for `value`, given the byte a bit write reads first (`current`; the
+    other kinds ignore it): that byte with the bit set when `value > 0` and cleared otherwise,
+    or `struct.pack` of `>B`, `>h` or `>l`, `none` when `value` is out of its range. -/
+def encodeVm (a : VmAddress) (value : Int) (current : UInt8) : Option (List UInt8) :=
+  match a.kind with
+  | .bit => some [UInt8.ofNat (setBit current.toNat (a.start % 8) (decide (0 < value)))]
+  | .byte => if 0 ≤ value ∧ value < 256 then some [UInt8.ofNat value.toNat] else none
+  | .word => if -32768 ≤ value ∧ value < 32768 then some (wordBytes (value % 65536).toNat) else none
+  | .dword =>
+    if -2147483648 ≤ value ∧ value < 2147483648 then some (dwordBytes (value % 4294967296).toNat) else none
+
+/-- A write is exactly the bytes `access` names. -/
+theorem encodeVm_size (a : VmAddress) (value : Int) (current : UInt8) (data : List UInt8)
+    (h : encodeVm a value current = some data) : data.length = a.access.2 := by
+  rcases a with ⟨kind, start⟩
+  cases kind <;> simp only [encodeVm] at h <;> (try split at h) <;> simp at h <;> subst h <;>
+    simp [VmAddress.access, wordBytes, dwordBytes]
+
+theorem bit_cases (k : Nat) (h : k < 8) :
+    k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+
+theorem setBit_lt (n k : Nat) (on : Bool) (hn : n < 256) (hk : k < 8) : setBit n k on < 256 := by
+  unfold setBit
+  rcases bit_cases k hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    cases on <;> simp only [ite_true, Bool.false_eq_true, ite_false] <;> split <;> omega
+
+theorem setBit_bit (n k : Nat) (on : Bool) (hn : n < 256) (hk : k < 8) :
+    setBit n k on / 2 ^ k % 2 = if on then 1 else 0 := by
+  unfold setBit
+  rcases bit_cases k hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    cases on <;> simp only [ite_true, Bool.false_eq_true, ite_false] <;> split <;> omega
+
+theorem setBit_other (n k j : Nat) (on : Bool) (hn : n < 256) (hk : k < 8) (hj : j < 8) (hjk : j ≠ k) :
+    setBit n k on / 2 ^ j % 2 = n / 2 ^ j % 2 := by
+  unfold setBit
+  rcases bit_cases k hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases bit_cases j hj with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (try exact absurd rfl hjk) <;>
+    cases on <;> simp only [ite_true, Bool.false_eq_true, ite_false] <;> split <;> omega
+
+theorem setBit_same (n k : Nat) : setBit n k (n / 2 ^ k % 2 = 1) = n := by
+  unfold setBit
+  by_cases h : n / 2 ^ k % 2 = 1 <;> simp [h]
+
+theorem toNat_ofNat_lt (n : Nat) (h : n < 256) : (UInt8.ofNat n).toNat = n := by
+  simp [Nat.mod_eq_of_lt h]
+
+theorem signed16 (v : Int) (h1 : -32768 ≤ v) (h2 : v < 32768) : signed 16 (v % 65536).toNat = v := by
+  have hnn : 0 ≤ v % 65536 := Int.emod_nonneg _ (by decide)
+  have hc : ((v % 65536).toNat : Int) = v % 65536 := Int.toNat_of_nonneg hnn
+  have hp : (2 : Nat) ^ (16 - 1) = 32768 := by decide
+  have hq : (2 : Int) ^ 16 = 65536 := by decide
+  unfold signed
+  rw [hp, hq]
+  split <;> omega
+
+theorem signed32 (v : Int) (h1 : -2147483648 ≤ v) (h2 : v < 2147483648) :
+    signed 32 (v % 4294967296).toNat = v := by
+  have hnn : 0 ≤ v % 4294967296 := Int.emod_nonneg _ (by decide)
+  have hc : ((v % 4294967296).toNat : Int) = v % 4294967296 := Int.toNat_of_nonneg hnn
+  have hp : (2 : Nat) ^ (32 - 1) = 2147483648 := by decide
+  have hq : (2 : Int) ^ 32 = 4294967296 := by decide
+  unfold signed
+  rw [hp, hq]
+  split <;> omega
+
+theorem cast_bit (x k : Nat) : (x : Int) / 2 ^ k % 2 = ((x / 2 ^ k % 2 : Nat) : Int) := by
+  rw [Int.natCast_emod, Int.natCast_ediv, Int.natCast_pow]; rfl
+
+/-- A value in range reads back as itself; a bit reads back as 1 when the value was positive. -/
+theorem decodeVm_encodeVm (a : VmAddress) (value : Int) (current : UInt8) (data : List UInt8)
+    (h : encodeVm a value current = some data) :
+    decodeVm a data = some (if a.kind = .bit then (if 0 < value then 1 else 0) else value) := by
+  rcases a with ⟨kind, start⟩
+  have hc := current.toNat_lt
+  have hk : start % 8 < 8 := Nat.mod_lt _ (by decide)
+  cases kind <;> simp only [encodeVm] at h <;> (try split at h) <;> simp at h <;> subst h
+  · have hl := setBit_lt current.toNat (start % 8) (decide (0 < value)) hc hk
+    have hb := setBit_bit current.toNat (start % 8) (decide (0 < value)) hc hk
+    simp only [decodeVm, toNat_ofNat_lt _ hl, ite_true, cast_bit]
+    rw [hb]
+    by_cases hv : 0 < value <;> simp [hv]
+  · rename_i hr
+    simp [decodeVm, toNat_ofNat_lt _ (by omega : value.toNat < 256)]
+    omega
+  · rename_i hr
+    have hnn : 0 ≤ value % 65536 := Int.emod_nonneg _ (by decide)
+    have hu : (value % 65536).toNat < 65536 := by omega
+    simp only [decodeVm, wordBytes, toNat_ofNat_lt _ (by omega : (value % 65536).toNat / 256 < 256),
+      toNat_ofNat_lt _ (by omega : (value % 65536).toNat % 256 < 256)]
+    have : (value % 65536).toNat / 256 * 256 + (value % 65536).toNat % 256 = (value % 65536).toNat := by omega
+    simp [this, signed16 value hr.1 hr.2]
+  · rename_i hr
+    have hnn : 0 ≤ value % 4294967296 := Int.emod_nonneg _ (by decide)
+    have hu : (value % 4294967296).toNat < 4294967296 := by omega
+    simp only [decodeVm, dwordBytes,
+      toNat_ofNat_lt _ (by omega : (value % 4294967296).toNat / 16777216 < 256),
+      toNat_ofNat_lt _ (by omega : (value % 4294967296).toNat / 65536 % 256 < 256),
+      toNat_ofNat_lt _ (by omega : (value % 4294967296).toNat / 256 % 256 < 256),
+      toNat_ofNat_lt _ (by omega : (value % 4294967296).toNat % 256 < 256)]
+    have : (((value % 4294967296).toNat / 16777216 * 256 + (value % 4294967296).toNat / 65536 % 256) * 256 +
+        (value % 4294967296).toNat / 256 % 256) * 256 + (value % 4294967296).toNat % 256 =
+        (value % 4294967296).toNat := by omega
+    simp [this, signed32 value hr.1 hr.2]
+
+/-- A bit write keeps the other seven bits of its byte. -/
+theorem encodeVm_keeps_other_bits (start : Nat) (value : Int) (current : UInt8) (j : Nat) (hj : j < 8)
+    (hjk : j ≠ start % 8) :
+    ∃ b, encodeVm ⟨.bit, start⟩ value current = some [b] ∧ b.toNat / 2 ^ j % 2 = current.toNat / 2 ^ j % 2 := by
+  have hc := current.toNat_lt
+  have hk : start % 8 < 8 := Nat.mod_lt _ (by decide)
+  refine ⟨_, rfl, ?_⟩
+  rw [toNat_ofNat_lt _ (setBit_lt _ _ _ hc hk)]
+  exact setBit_other _ _ _ _ hc hk hj hjk
+
+theorem bytes_eq (x : Nat) (b : UInt8) (h : x = b.toNat) : UInt8.ofNat x = b := by
+  apply UInt8.toNat.inj; rw [toNat_ofNat_lt _ (by have := b.toNat_lt; omega)]; exact h
+
+/-- Writing back a value just read leaves the bytes as they were: one representation per value. -/
+theorem encodeVm_decodeVm (a : VmAddress) (data : List UInt8) (v : Int) (current : UInt8)
+    (h : decodeVm a data = some v) (hcur : a.kind = .bit → data = [current]) :
+    encodeVm a v current = some data := by
+  rcases a with ⟨kind, start⟩
+  have hk : start % 8 < 8 := Nat.mod_lt _ (by decide)
+  have hrange := decodeVm_range ⟨kind, start⟩ data v h
+  cases kind <;>
+    rcases data with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, rest⟩⟩⟩⟩⟩ <;>
+    simp [decodeVm] at h <;> subst h <;> simp only at hrange
+  · simp at hcur; subst hcur
+    simp only [encodeVm, cast_bit] at hrange ⊢
+    have hd : decide (0 < ((b0.toNat / 2 ^ (start % 8) % 2 : Nat) : Int)) = decide (b0.toNat / 2 ^ (start % 8) % 2 = 1) := by
+      have := Nat.mod_lt (b0.toNat / 2 ^ (start % 8)) (by decide : 0 < 2)
+      generalize b0.toNat / 2 ^ (start % 8) % 2 = y at this ⊢
+      by_cases hb : y = 1 <;> simp [hb] <;> omega
+    rw [hd, setBit_same _ _, UInt8.ofNat_toNat]
+  · have := b0.toNat_lt
+    simp only [encodeVm]
+    rw [if_pos (by omega)]
+    simp [Int.toNat_natCast]
+  · have h0 := b0.toNat_lt; have h1 := b1.toNat_lt
+    have hp : (2 : Nat) ^ (16 - 1) = 32768 := by decide
+    have hq : (2 : Int) ^ 16 = 65536 := by decide
+    have key : (signed 16 (b0.toNat * 256 + b1.toNat) % 65536).toNat = b0.toNat * 256 + b1.toNat := by
+      have : signed 16 (b0.toNat * 256 + b1.toNat) % 65536 = ((b0.toNat * 256 + b1.toNat : Nat) : Int) := by
+        unfold signed; rw [hp, hq]; split <;> omega
+      rw [this, Int.toNat_natCast]
+    simp only [encodeVm]
+    rw [if_pos ⟨hrange.1, by omega⟩, key]
+    simp only [wordBytes, Option.some.injEq, List.cons.injEq, and_true]
+    exact ⟨bytes_eq _ _ (by omega), bytes_eq _ _ (by omega)⟩
+  · have h0 := b0.toNat_lt; have h1 := b1.toNat_lt; have h2 := b2.toNat_lt; have h3 := b3.toNat_lt
+    have hp : (2 : Nat) ^ (32 - 1) = 2147483648 := by decide
+    have hq : (2 : Int) ^ 32 = 4294967296 := by decide
+    have key : (signed 32 (((b0.toNat * 256 + b1.toNat) * 256 + b2.toNat) * 256 + b3.toNat) % 4294967296).toNat =
+        ((b0.toNat * 256 + b1.toNat) * 256 + b2.toNat) * 256 + b3.toNat := by
+      have : signed 32 (((b0.toNat * 256 + b1.toNat) * 256 + b2.toNat) * 256 + b3.toNat) % 4294967296 =
+          ((((b0.toNat * 256 + b1.toNat) * 256 + b2.toNat) * 256 + b3.toNat : Nat) : Int) := by
+        unfold signed; rw [hp, hq]; split <;> omega
+      rw [this, Int.toNat_natCast]
+    simp only [encodeVm]
+    rw [if_pos ⟨hrange.1, by omega⟩, key]
+    simp only [dwordBytes, Option.some.injEq, List.cons.injEq, and_true]
+    exact ⟨bytes_eq _ _ (by omega), bytes_eq _ _ (by omega), bytes_eq _ _ (by omega), bytes_eq _ _ (by omega)⟩
+
 end LeanS7.Logo

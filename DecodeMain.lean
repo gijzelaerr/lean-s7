@@ -20,6 +20,8 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   logo HEX DATAHEX             -> accept KIND START OFFSET SIZE RENDERHEX VALUE
                                   (HEX: a UTF-8 LOGO! VM address; VALUE: Logo.read() on DATAHEX, `-`
                                   when DATAHEX is not SIZE bytes)
+  logowrite HEX VALUE CURHEX   -> accept OFFSET DATAHEX  (Logo.write(): the DB 1 bytes written for VALUE, CURHEX
+                                  the byte a bit write reads first; reject for an address or value refused)
   partner HEX                  -> accept PDUREF SEQUENCE DUREF LAST RID BLOCKLENGTH PAYLOADHEX
                                   (a BSEND data frame; LAST 1 for the last data unit, BLOCKLENGTH `-` when absent)
   partnerack HEX               -> accept PDUREF SEQUENCE ERRORCODE
@@ -376,6 +378,16 @@ private def run (line : String) : String :=
           toHex (String.ofList (Logo.renderVm a)).toUTF8, value]
       | .error _ => "reject"
     | _, _ => "reject"
+  | ["logowrite", hex, value, curHex] =>
+    match payload hex >>= String.fromUTF8?, value.toInt?, payload curHex with
+    | some address, some v, some cur =>
+      match Logo.parseVm address.toList, cur.toList with
+      | .ok a, [c] =>
+        match Logo.encodeVm a v c with
+        | some data => verdict [toString a.access.1, toHex (ByteArray.mk data.toArray)]
+        | none => "reject"
+      | _, _ => "reject"
+    | _, _, _ => "reject"
   | ["partner", hex] =>
     match payload hex with
     | some data =>
