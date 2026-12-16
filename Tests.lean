@@ -1077,6 +1077,12 @@ def testLogo : IO Unit := do
     "word is signed"
   check (Logo.decodeVm ⟨.dword, 0⟩ [0x80, 0, 0, 0] == some (-2147483648)) "double word is signed"
   check (Logo.decodeVm ⟨.word, 0⟩ [0x01] == none) "short data"
+  -- what Logo.write() sends
+  check (Logo.encodeVm ⟨.bit, 83⟩ 1 0x00 == some [0x08] && Logo.encodeVm ⟨.bit, 83⟩ 0 0xff == some [0xf7]) "bit write"
+  check (Logo.encodeVm ⟨.bit, 83⟩ (-5) 0x08 == some [0x00]) "a value that is not positive clears the bit"
+  check (Logo.encodeVm ⟨.word, 10⟩ (-2) 0 == some [0xff, 0xfe] && Logo.encodeVm ⟨.word, 10⟩ 32768 0 == none) "word write"
+  check (Logo.encodeVm ⟨.dword, 0⟩ (-2147483648) 0 == some [0x80, 0, 0, 0]) "double word write"
+  check (Logo.encodeVm ⟨.byte, 0⟩ 256 0 == none && Logo.encodeVm ⟨.byte, 0⟩ (-1) 0 == none) "byte range"
 /-- Partner BSEND frames: the bytes python-snap7's _build_partner_data_pdu and
     _build_partner_ack send. -/
 def testPartner : IO Unit := do
