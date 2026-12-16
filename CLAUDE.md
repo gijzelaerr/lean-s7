@@ -44,8 +44,10 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   python-snap7's `Partner` builds them, with round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
-- `CliMain.lean`: read-only-by-default command-line tool; nothing imports it.
-- `DecodeMain.lean`: stdin/stdout decoder oracle for differential fuzzing; nothing imports it.
+- `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is
+  its written contract for ports: change both together.
+- `DecodeMain.lean`: stdin/stdout decoder oracle for differential fuzzing and the uniform
+  `conformance/v1/decode.json` corpus (`integration/conformance.py`); nothing imports it.
 - `Tests.lean`: deterministic unit and golden-packet tests.
 - `integration/run.py`: end-to-end tests against a pinned python-snap7
   emulator on a dynamic localhost port.
@@ -70,6 +72,7 @@ python integration/python_snap7_consumer.py
 # also, in a separate virtualenv with python-snap7==3.8.0 (CI does this)
 python integration/python_snap7_consumer.py
 python integration/corpus_package.py --check
+python integration/conformance.py verify
 python integration/corpus_package.py --verify-package
 ```
 

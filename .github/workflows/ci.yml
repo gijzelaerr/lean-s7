@@ -49,6 +49,8 @@ jobs:
       - run: python -m pip install "python-snap7==3.0.0" "ruff==0.16.8"
       - run: python integration/corpus_package.py --check
       - run: python integration/corpus_package.py --verify-package
+      - run: python integration/conformance.py verify
+      - run: python integration/conformance.py check-oracle .lake/build/bin/lean-s7-decode${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: ruff check integration
       - run: ruff format --check integration
       - run: python integration/python_snap7_consumer.py
