@@ -29,6 +29,13 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   block:HEX, usend or incomplete; ACKS PDUREF.SEQ,... or `-`; reject when a frame
                                   is not a strict BSEND or USEND frame, `error` when the loop raises)
   usend HEX                    -> accept PDUREF RID ITEMHEX ...  (a USEND frame, one to four data blocks, `-` empty)
+  ppiframe HEX                 -> accept TYPE DST SRC CTL PAYLOADHEX  (python-snap7's PPI decode_frame; TYPE
+                                  sc, sd1, sd2 or sd3; SC has `- - - -`)
+  ppiread HEX                  -> accept TYPE DST SRC CTL PAYLOADHEX RESTHEX  (PPITransport._read_frame on the
+                                  byte stream HEX: one frame and the bytes left after it), or
+                                  accept error timeout|protocol RESTHEX when it raises
+  ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
+                                  sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
                                   LENTHDR and N_DR then the records)
@@ -115,6 +122,15 @@ private def parseScalar (datatype text : String) : Option TagValue.Scalar :=
   else (text.toNat?).map .nat
 
 private def verdict (fields : List String) : String := String.intercalate " " ("accept" :: fields)
+
+private def bytesHex (bytes : List UInt8) : String :=
+  if bytes.isEmpty then "-" else toHex (ByteArray.mk bytes.toArray)
+
+private def ppiFields : Ppi.Frame → List String
+  | .sc => ["sc", "-", "-", "-", "-"]
+  | .sd1 d s c => ["sd1", toString d, toString s, toString c, "-"]
+  | .sd2 d s c p => ["sd2", toString d, toString s, toString c, bytesHex p]
+  | .sd3 d s c p => ["sd3", toString d, toString s, toString c, bytesHex p]
 
 
 private def encoded (result : Except EncodeError ByteArray) : String :=
@@ -419,6 +435,33 @@ private def run (line : String) : String :=
         verdict [o, acks, toString st.counter]
       | .error _ => "accept error"
     | _, _ => "reject"
+  | ["ppiframe", hex] =>
+    match payload hex with
+    | some data =>
+      match Ppi.decodeFrame data.toList with
+      | .ok f => verdict (ppiFields f)
+      | .error _ => "reject"
+    | none => "reject"
+  | ["ppiread", hex] =>
+    match payload hex with
+    | some data =>
+      match Ppi.readFrame data.toList with
+      | (.ok f, rest) => verdict (ppiFields f ++ [bytesHex rest])
+      | (.error e, rest) =>
+        verdict ["error", (match e with | .timeout => "timeout" | .protocol => "protocol"), bytesHex rest]
+    | none => "reject"
+  | ["ppiencode", kind, dst, src, ctl, hex] =>
+    match payload hex, dst.toNat?, src.toNat?, ctl.toNat? with
+    | some data, some d, some s, some c =>
+      let r := match kind with
+        | "sd1" => Ppi.encodeSd1 d s c
+        | "sd2" => Ppi.encodeSd2 d s c data.toList
+        | "sd3" => Ppi.encodeSd3 d s c data.toList
+        | _ => .error "unknown kind"
+      match r with
+      | .ok bytes => verdict [bytesHex bytes]
+      | .error _ => "reject"
+    | _, _, _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with
     | some data =>

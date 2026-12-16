@@ -61,6 +61,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   python-snap7's `Partner` builds them, with round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/PartnerSequence.lean`: how `Partner.b_send` splits a block and `_b_recv_loop` acknowledges and
   reassembles it, with PDU-fit and reassembly proofs; not used by the client.
+- `LeanS7/Ppi.lean`: S7-200 PPI serial frames (SD1, SD2, SD3, SC) as python-snap7's `snap7.ppi` writes,
+  decodes and reads them from a byte stream, with round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is
