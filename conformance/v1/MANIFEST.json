@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "corpus": "lean-s7-conformance",
-  "corpus_version": "1.2.0",
+  "corpus_version": "1.3.0",
   "lean_s7_version": "0.5.0",
   "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
   "files": [
@@ -20,6 +20,14 @@
       "bytes": 1547,
       "sha256": "cd8e9b7b7db980a6f2f5d04360d469f97cd4ea9db0aece243eb4a4251a8c9417",
       "generator": "lake exe lean-s7-conformance cotp"
+    },
+    {
+      "name": "decode.json",
+      "protocol": "classic S7 decoder and encoder oracle",
+      "schema_version": 1,
+      "bytes": 885959,
+      "sha256": "447f3dfdec459ebfc2fb4445be47996ca68677bae73edf8300f65ca443555bd3",
+      "generator": "python integration/conformance.py generate"
     },
     {
       "name": "management.json",

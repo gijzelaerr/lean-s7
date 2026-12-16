@@ -29,9 +29,11 @@ CORPUS = ROOT / "conformance" / "v1"
 MANIFEST = CORPUS / "MANIFEST.json"
 DOCS = ("README.md", "VERSIONING.md")
 
-# File name -> argument to `lake exe lean-s7-conformance` (empty for TPKT).
+# File name -> argument to `lake exe lean-s7-conformance` (empty for TPKT), or the
+# whole command for a file that another generator writes.
 GENERATORS = {
     "tpkt.json": "",
+    "decode.json": "python integration/conformance.py generate",
     "cotp-data.json": "cotp",
     "s7.json": "s7",
     "operations.json": "operations",
@@ -42,7 +44,7 @@ GENERATORS = {
 }
 
 # Bump per VERSIONING.md. Hashes below must match whenever this changes.
-CORPUS_VERSION = "1.2.0"
+CORPUS_VERSION = "1.3.0"
 
 
 class CorpusError(Exception):
@@ -74,7 +76,9 @@ def describe(name: str) -> dict[str, object]:
     if document.get("schema_version") != 1:
         raise CorpusError(f"{name}: schema_version must be 1 in corpus v1")
     generator = "lake exe lean-s7-conformance"
-    if GENERATORS[name]:
+    if GENERATORS[name].startswith("python "):
+        generator = GENERATORS[name]
+    elif GENERATORS[name]:
         generator += " " + GENERATORS[name]
     return {
         "name": name,

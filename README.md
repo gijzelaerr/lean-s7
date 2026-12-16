@@ -289,6 +289,17 @@ methods with an in-memory peer and exits nonzero
 for divergences. See [the corpus contract](conformance/v1/README.md) for field
 meanings and the limits of cross-implementation comparisons.
 
+Ports to other languages check their codecs against one uniform file,
+`conformance/v1/decode.json` (4826 cases of 34 decoder and encoder kinds), through the
+line protocol of the decoder oracle (`DecodeMain.lean`), and drive their command-line
+tool by the [CLI contract](docs/CLI.md):
+
+```console
+lake build lean-s7-decode
+python integration/conformance.py verify                     # decode.json is current
+python integration/conformance.py check-oracle path/to/oracle  # any port's oracle
+```
+
 `S7.decodeAreaRead_size` proves that a successful single-area response decode
 returns exactly the requested byte count. The internal read loop retains this
 proof in its return type and uses `Chunking.ReadAssembly` to preserve response
