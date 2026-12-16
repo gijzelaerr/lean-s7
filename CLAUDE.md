@@ -23,7 +23,9 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/MultiValidation.lean`: whole logical-range/write-request validation before IO.
 - `LeanS7/IOPlan.lean`: monad-generic chunk loops that the client's area and multi-item
   reads/writes run in IO.
-- `LeanS7/IOPlanAssurance.lean`: proofs that those loops issue exactly the planned chunk requests.
+- `LeanS7/IOPlanAssurance.lean`: proofs that those loops issue exactly the planned chunk requests, and that the
+  multi-item batching loop (`batchLoop`) sends every item once, in order.
+- `LeanS7/BatchLoopAssurance.lean`: the batching loop with the client's planners fits every batch in the negotiated PDU.
 - `LeanS7/BatchEncoderAssurance.lean`: actual multi-item encoder sizes and planner correspondence.
 - `LeanS7/RetryPolicy.lean`: conservative operation-aware replay policy.
 - `LeanS7/WriteProgress.lean`: structured acknowledged/rejected/uncertain wire writes.

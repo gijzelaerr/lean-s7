@@ -1048,27 +1048,24 @@ private def Client.readMultiChunks (client : Client) (chunks : List S7.MemoryRan
       | none => throw <| ClientError.protocol "singleton multi-read omitted its result")
     chunks payload retries
 
-private partial def Client.readMultiLoop (client : Client) (pending : List S7.MemoryRange)
+/-- The batching loop of `Client.readMulti`: `IOPlan.batchLoop` with `planReadBatch`;
+    `IOPlan.batchLoop_log` proves which items each request carries. -/
+private def Client.readMultiLoop (client : Client) (pending : List S7.MemoryRange)
     (results : Array S7.ReadItemResult) (deadline : Option Nat)
-    (retries : Nat) : IO (Array S7.ReadItemResult) := do
-  match pending with
-  | [] => return results
-  | range :: rest =>
-      let pduLength ← client.negotiatedPduLength
-      let plan := planReadBatch pduLength.toNat pending
-      let batch := plan.selected
-      let remaining := plan.remaining
-      if batch.isEmpty then
-        let maximum := MultiValidation.readMaximum pduLength.toNat range.area
-        if maximum = 0 then
-          throw <| ClientError.invalidInput "negotiated PDU cannot hold a multi-read item"
-        let result ← client.readMultiChunks
-          (MultiValidation.chunkRanges range (Chunking.counts range.count maximum))
-          ByteArray.empty deadline retries
-        client.readMultiLoop rest (results.push result) deadline 0
-      else
-        let batchResults ← client.readMultiBatch batch.toArray deadline retries
-        client.readMultiLoop remaining (results ++ batchResults) deadline 0
+    (retries : Nat) : IO (Array S7.ReadItemResult) :=
+  IOPlan.batchLoop (do pure (← client.negotiatedPduLength).toNat)
+    (fun pduLength pending =>
+      let plan := planReadBatch pduLength pending
+      ⟨(plan.selected, plan.remaining), plan.partition⟩)
+    (fun pduLength range retries _ => do
+      let maximum := MultiValidation.readMaximum pduLength range.area
+      if maximum = 0 then
+        throw <| ClientError.invalidInput "negotiated PDU cannot hold a multi-read item"
+      client.readMultiChunks
+        (MultiValidation.chunkRanges range (Chunking.counts range.count maximum))
+        ByteArray.empty deadline retries)
+    (fun batch retries _ => client.readMultiBatch batch.toArray deadline retries)
+    pending results retries
 
 def Client.readMulti (client : Client) (ranges : Array S7.MemoryRange) : IO (Array S7.ReadItemResult) :=
   client.serialized do
@@ -1338,25 +1335,22 @@ private def Client.writeMultiChunks (client : Client) (item : S7.WriteItem)
       | none => throw <| ClientError.protocol "singleton multi-write omitted its result")
     item offset chunks retries
 
-private partial def Client.writeMultiLoop (client : Client) (pending : List S7.WriteItem)
+/-- The batching loop of `Client.writeMulti`: `IOPlan.batchLoop` with `planWriteBatch`;
+    `IOPlan.batchLoop_log` proves which items each request carries. -/
+private def Client.writeMultiLoop (client : Client) (pending : List S7.WriteItem)
     (results : Array S7.WriteItemResult) (deadline : Option Nat)
-    (retries : Nat) : IO (Array S7.WriteItemResult) := do
-  match pending with
-  | [] => return results
-  | item :: rest =>
-      let pduLength ← client.negotiatedPduLength
-      let plan := planWriteBatch pduLength.toNat pending
-      let batch := plan.selected
-      let remaining := plan.remaining
-      if batch.isEmpty then
-        let maximum := MultiValidation.writeMaximum pduLength.toNat item.range.area
-        if maximum = 0 then
-          throw <| ClientError.invalidInput "negotiated PDU cannot hold a multi-write item"
-        let result ← client.writeMultiChunks item 0 (Chunking.counts item.range.count maximum) deadline retries results.size
-        client.writeMultiLoop rest (results.push result) deadline 0
-      else
-        let batchResults ← client.writeMultiBatch batch.toArray deadline retries results.size
-        client.writeMultiLoop remaining (results ++ batchResults) deadline 0
+    (retries : Nat) : IO (Array S7.WriteItemResult) :=
+  IOPlan.batchLoop (do pure (← client.negotiatedPduLength).toNat)
+    (fun pduLength pending =>
+      let plan := planWriteBatch pduLength pending
+      ⟨(plan.selected, plan.remaining), plan.partition⟩)
+    (fun pduLength item retries done => do
+      let maximum := MultiValidation.writeMaximum pduLength item.range.area
+      if maximum = 0 then
+        throw <| ClientError.invalidInput "negotiated PDU cannot hold a multi-write item"
+      client.writeMultiChunks item 0 (Chunking.counts item.range.count maximum) deadline retries done)
+    (fun batch retries done => client.writeMultiBatch batch.toArray deadline retries done)
+    pending results retries
 
 /-- Both success and failure retain per-wire-item progress. A PLC item rejection
     may follow acknowledged chunks of the same logical item. Wire ranges retain

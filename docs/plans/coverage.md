@@ -80,8 +80,8 @@ stays outside this definition.
 encoders' output in order, that every reply goes through a proved decoder, and that an
 error stops the operation without a further send: the per-chunk exchange
 (`exchangeWithRetries`), `connect` and setup, the USER_DATA operations, upload and
-download. Make the `partial` batching loops `readMultiLoop` and `writeMultiLoop` total
-so that they can be reasoned about. About 4 PRs.
+download. The batching loops `readMultiLoop` and `writeMultiLoop` are now the total
+`IOPlan.batchLoop`, with its order, coverage and PDU-fit theorems. About 4 PRs.
 
 **python-snap7.** A fuzz kind for every decoder, request bytes for every operation in the
 corpus, and corpus entries for the new surface as it lands. About 2 PRs in python-snap7.

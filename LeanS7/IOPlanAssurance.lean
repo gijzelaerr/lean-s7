@@ -13,8 +13,11 @@ exchanges.
 The theorems state that the requests issued are exactly the planned requests up to and
 including the first one that fails (`throughFirstFailure`), so they are a prefix of the
 plan, and the whole plan when every request succeeds. They do not cover the exchange
-itself (encoding, retransmission inside `exchangeWithRetries`, sockets) or the
-batching loops `Client.readMultiLoop` and `Client.writeMultiLoop`.
+itself (encoding, retransmission inside `exchangeWithRetries`, sockets).
+
+The batching loop `batchLoop` of `Client.readMultiLoop` and `Client.writeMultiLoop` sends the
+items in order, each in exactly one request, each request the client's planned batch of what
+is still pending (or the first pending item alone): `batchLoop_log`.
 -/
 
 namespace LeanS7.IOPlan
@@ -45,6 +48,10 @@ instance : Monad (Trace σ) where
 
 @[simp] theorem bind_some (log : List σ) (a : α) (f : α → Trace σ β) :
     (⟨log, some a⟩ : Trace σ α).bind f = ⟨log ++ (f a).log, (f a).result⟩ := rfl
+
+@[simp] theorem pure_bind (a : α) (f : α → Trace σ β) : (pure a : Trace σ α).bind f = f a := by
+  show (⟨[], some a⟩ : Trace σ α).bind f = f a
+  simp only [bind_some, List.nil_append]
 
 end Trace
 
@@ -339,5 +346,86 @@ theorem writeChunksLoop_complete
   · rw [hlog, writePlan_bytes, Chunking.writeSlices_eq_extract,
       Chunking.counts_sum _ _ hmaximum, ← hsize]
     simp
+
+/-! ### `Client.readMulti` and `Client.writeMulti`: batching -/
+
+/-- The batching loop's requests, each recorded as the items it carries: they cover the items
+    in order (their concatenation is a prefix of the pending list, and the whole list when no
+    request fails), and each is the plan's batch for the items still pending, or the first
+    pending item alone when the plan's batch is empty. -/
+theorem batchLoop_log {α R : Type} (p : Nat)
+    (plan : Nat → (pending : List α) → { q : List α × List α // q.1 ++ q.2 = pending })
+    (single : α → Option R) (batch : List α → Option (Array R))
+    (pending : List α) (results : Array R) (retries : Nat) :
+    let loop := batchLoop (m := Trace (List α)) (pure p) plan (fun _ x _ _ => ⟨[[x]], single x⟩)
+      (fun b _ _ => ⟨[b], batch b⟩) pending results retries
+    loop.log.flatten <+: pending ∧ (loop.result.isSome → loop.log.flatten = pending) ∧
+      ∀ b ∈ loop.log, ∃ s, s <:+ pending ∧
+        ((plan p s).val.1 = b ∨ ((plan p s).val.1 = [] ∧ s.take 1 = b)) := by
+  induction hn : pending.length using Nat.strongRecOn generalizing pending results retries with
+  | _ n ih =>
+  match pending with
+  | [] =>
+    simp only [batchLoop]
+    refine ⟨List.prefix_refl _, fun _ => rfl, ?_⟩
+    simp [pure]
+  | x :: rest =>
+    rw [batchLoop]
+    simp only [Trace.bind_eq, Trace.pure_bind]
+    split
+    · rename_i hplan
+      cases hs : single x with
+      | none =>
+        simp only [Trace.bind_none]
+        refine ⟨by simp, by simp, ?_⟩
+        intro b hb
+        simp only [List.mem_singleton] at hb
+        exact ⟨x :: rest, List.suffix_refl _, .inr ⟨hplan, by simp [hb]⟩⟩
+      | some r =>
+        simp only [Trace.bind_some]
+        obtain ⟨h1, h2, h3⟩ := ih rest.length (by simp at hn; omega) rest (results.push r) 0 rfl
+        refine ⟨?_, ?_, ?_⟩
+        · simpa using (List.prefix_cons_inj x).mpr h1
+        · intro hsome; simp [h2 hsome]
+        · intro b hb
+          simp only [List.singleton_append, List.mem_cons] at hb
+          rcases hb with rfl | hb
+          · exact ⟨x :: rest, List.suffix_refl _, .inr ⟨hplan, by simp⟩⟩
+          · obtain ⟨s, hs', hp⟩ := h3 b hb
+            exact ⟨s, hs'.trans (List.suffix_cons _ _), hp⟩
+    · rename_i y ys hplan
+      have hpart := (plan p (x :: rest)).property
+      rw [hplan] at hpart
+      cases hb : batch (y :: ys) with
+      | none =>
+        simp only [Trace.bind_none]
+        refine ⟨by simp only [List.flatten_cons, List.flatten_nil, List.append_nil]; exact ⟨_, hpart⟩, by simp, ?_⟩
+        intro b hb'
+        simp only [List.mem_singleton] at hb'
+        exact ⟨x :: rest, List.suffix_refl _, .inl (hplan.trans hb'.symm)⟩
+      | some rs =>
+        simp only [Trace.bind_some]
+        have hlen : (plan p (x :: rest)).val.2.length < n := by
+          have := congrArg List.length hpart
+          simp only [List.length_append, List.length_cons] at this hn
+          omega
+        obtain ⟨h1, h2, h3⟩ := ih _ hlen (plan p (x :: rest)).val.2 (results ++ rs) 0 rfl
+        refine ⟨?_, ?_, ?_⟩
+        · simp only [List.singleton_append, List.flatten_cons]
+          have := (List.prefix_append_right_inj (y :: ys)).mpr h1
+          rw [hpart] at this
+          exact this
+        · intro hsome
+          simp only [List.singleton_append, List.flatten_cons]
+          rw [h2 hsome]; exact hpart
+        · intro b hb'
+          simp only [List.singleton_append, List.mem_cons] at hb'
+          rcases hb' with rfl | hb'
+          · exact ⟨x :: rest, List.suffix_refl _, .inl hplan⟩
+          · obtain ⟨s, hs', hp⟩ := h3 b hb'
+            refine ⟨s, hs'.trans ?_, hp⟩
+            have := List.suffix_append (y :: ys) (plan p (x :: rest)).val.2
+            rw [hpart] at this
+            exact this
 
 end LeanS7.IOPlan
