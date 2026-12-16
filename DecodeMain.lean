@@ -21,6 +21,10 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
                                   LENTHDR and N_DR then the records)
+  value TYPE HEX               -> accept FIELD ...
+                                  (TYPE date, tod, ltod, ldt, char, wchar: one number; time, ltime: a signed
+                                  number; s5time: milliseconds; dt: YEAR MONTH DAY HOUR MINUTE SECOND MS WEEKDAY;
+                                  dtl: YEAR MONTH DAY WEEKDAY HOUR MINUTE SECOND NS)
   optimize GAP BLOCK PDU MAX ITEMS -> accept PACKET ...
                                   (python-snap7's read optimizer; ITEMS `A.D.O.B.L,...` or `-`, item index =
                                   position; PACKET `/`-separated blocks `AREA.DB.START.LENGTH.INDEX+INDEX...`)
@@ -323,6 +327,30 @@ private def run (line : String) : String :=
       | .ok es => verdict (es.map fun e => s!"{e.eventId}:{toHex (ByteArray.mk e.info.toArray)}:{toHex (ByteArray.mk e.timestamp.toArray)}")
       | .error _ => "reject"
     | none => "reject"
+  | ["value", kind, hex] =>
+    match payload hex with
+    | none => "reject"
+    | some data =>
+      let b := data.toList
+      let nat (r : Option Nat) : String := match r with | some n => verdict [toString n] | none => "reject"
+      let int (r : Option Int) : String := match r with | some n => verdict [toString n] | none => "reject"
+      match kind with
+      | "date" => nat (DateTime.decodeDate b)
+      | "tod" => nat (DateTime.decodeTod b)
+      | "ltod" => nat (DateTime.decodeLtod b)
+      | "ldt" => nat (DateTime.decodeLdt b)
+      | "char" => nat (DateTime.decodeChar b)
+      | "wchar" => nat (DateTime.decodeWChar b)
+      | "s5time" => nat (DateTime.decodeS5Time b)
+      | "time" => int (DateTime.decodeTime b)
+      | "ltime" => int (DateTime.decodeLTime b)
+      | "dt" => match DateTime.decodeDt b with
+        | some v => verdict ([v.year, v.month, v.day, v.hour, v.minute, v.second, v.millisecond, v.weekday].map toString)
+        | none => "reject"
+      | "dtl" => match DateTime.decodeDtl b with
+        | some v => verdict ([v.year, v.month, v.day, v.weekday, v.hour, v.minute, v.second, v.nanosecond].map toString)
+        | none => "reject"
+      | _ => "reject"
   | ["optimize", g, m, pdu, k, items] =>
     match g.toNat?, m.toNat?, pdu.toNat?, k.toNat? with
     | some g, some m, some pdu, some k =>

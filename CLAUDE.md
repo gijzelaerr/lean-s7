@@ -32,6 +32,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   round-trip and canonical-form proofs; used by `Client.readDiagnosticBuffer`.
 - `LeanS7/Optimizer.lean`: python-snap7's read optimizer (sort, merge, split, packetize) with
   item-coverage and PDU-fit proofs; not used by the client.
+- `LeanS7/DateTime.lean`: DATE, TOD, LTOD, LDT, TIME, LTIME, S5TIME, DT, DTL, CHAR and WCHAR values with
+  round-trip and canonical-form proofs; not used by the client.
 - `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
   `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.
