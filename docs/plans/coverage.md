@@ -1,0 +1,124 @@
+# Plan: full coverage of python-snap7
+
+Status (2026-12-16): proposed. The owner decided the scope (decision 1). Nothing below
+is implemented yet. The baseline is lean-s7 d3ceda7 and python-snap7 e3b8911.
+
+This plan follows s7commplus-lean's `docs/plans/coverage.md`, which took s7commplus-lean
+to full coverage of the Python s7commplus package. It widens the
+[completeness contract](../COMPLETENESS.md), whose scope leaves python-snap7 parity and
+a server out, to everything python-snap7 ships.
+
+## Where lean-s7 stands
+
+About 60% of the bar below, by judgement from a scan of the code, not a measurement;
+phase 1 makes the codec part measurable.
+
+| Part | Estimate | Basis |
+| --- | --- | --- |
+| Surface: python-snap7 `Client` operations | about 85% | About 40 of 47 distinct operations modelled (typed `db_read_*` wrappers and `as_*` variants folded in) |
+| Surface: the whole library | about 60% | The surface table below |
+| Proof: decoders | about 95% | Every response decoder has an extent contract and a canonical-form theorem; the nodeS7 and `DbLayout` declaration parsers do not |
+| Proof: request encoders | about 20% | About 30 of roughly 45 encoders appear in no theorem; byte equality with python-snap7 rests on the corpus |
+| Implementation: Lean client IO | about 30% | `IOPlan` proves the chunk loops; the exchange, setup and every other operation are not proved |
+| Concurrency and time (TLA+) | 0% | No models |
+
+python-snap7's CI already holds python-snap7 to the model in part: the `lean-conformance`
+job compares it with the conformance corpus, `tests/test_lean_properties.py` states
+lean-s7 theorems as Hypothesis properties, and the tag, LOGO!, partner and decoder
+fuzzers in `integration/` compare it with the Lean decoders.
+
+## What 100% means
+
+Coverage is complete when all four hold:
+
+1. **Surface.** Everything python-snap7 sends, parses or answers has a Lean model.
+2. **Proof.** Every decoder has a round-trip theorem plus a canonical-form,
+   proved-leniency or lossy characterisation; every encoder has a theorem and is
+   byte-equal to python-snap7 on the corpus; every state machine has its safety
+   theorems. Nothing depends on `sorry`, and the axiom audit allows only `propext`,
+   `Classical.choice` and `Quot.sound`.
+3. **Implementation.** The Lean client's IO is proved to send exactly the planned
+   requests through the proved codecs, as `IOPlan` does for the chunk loops.
+   python-snap7 runs the corpus and a fuzz kind for every decoder in CI.
+4. **Named trust boundaries.** What is not proved is listed by name with its evidence:
+   sockets and serial ports, controller behaviour (captures) and anything else left over.
+
+Hardware gate H1 in [COMPLETENESS.md](../COMPLETENESS.md) is evidence, not proof, and
+stays outside this definition.
+
+## Gaps: protocol surface not modelled
+
+| python-snap7 | Lean today | What it takes | Size |
+| --- | --- | --- | --- |
+| `read_diagnostic_buffer` (SZL 0x00A0) | None | Typed parser with extent and canonical theorems, client operation, fuzz kind | 1 PR |
+| `connect_routed` (routing TSAPs, subnet) | None | Routing parameters in the COTP connection request, round trip, client option | 1 PR |
+| DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Integers, REAL/LREAL, bits, STRING and WSTRING | `Value` codecs with round trips over the ranges python-snap7 accepts; value corpus | 2 PRs |
+| `read_tag`, `write_tag`, `read_tags` | `TagAddress` parses tags; the client does not use it | Client operations over `readMulti`/`writeMulti`, typed by the tag's datatype | 1 PR |
+| `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | lean-s7 has its own batch planner, not python-snap7's | Model the optimizer; prove merged blocks cover every item, packets fit the PDU and item limits, results map back one per item | 2 PRs |
+| nodeS7 tag rendering | Parsing only | Round trip on the subset python-snap7 can render | 1 PR |
+| `util/db.py` layout specification (`parse_specification`, `DB`, `Row`) | `DbLayout` models STEP 7's layout, not python-snap7's specification text | Parse the specification into `DbLayout` declarations; fuzz against python-snap7 | 1 PR |
+| LOGO! writes | Reads only | Value packing for bit, byte, word and double-word writes | 1 PR |
+| Partner USEND and the BSEND fragment sequence | Single BSEND frames | USEND frames; sequence numbers and reassembly to the announced length | 2 PRs |
+| PPI (S7-200 serial, `ppi.py`) | None | Frame codecs and checksum; serial IO stays a trust boundary | 2 PRs |
+| Discovery (`discovery.py`, PN-DCP) | None | Identify request and response codecs with round-trip and canonical theorems; raw-socket IO stays a trust boundary | 2 PRs |
+| Server (`snap7/server`) | None | A pure job handler: decode each request, answer from registered areas and CPU state; prove every reply is accepted by the client's decoders and a read returns what the last write stored | 4 PRs |
+| `AsyncClient` and the `as_*` callbacks | `Correlation.Gate` models serialization | TLA+, below | see TLA+ |
+
+## Gaps: proofs missing in existing modules
+
+| Gap | What to prove | Size |
+| --- | --- | --- |
+| No codec coverage check | Port s7commplus-lean's check to `lean-s7-axioms` and add `docs/COVERAGE.md`: every `decode*`, `encode*` and `parse*` appears in a theorem or is listed with a reason | 1 PR |
+| Request encoders in no theorem (`encodeReadSzl`, `encodePlcStop`, `encodeSetClock`, `encodeStartUpload`, `encodeDeleteBlock`, `encodeSetPassword`, `encodeConnectionRequest` and about 23 more) | Each decodes back through the job decoder to its parameters, with its exact length | 2 to 3 PRs |
+| Typed SZL records | Field meaning, not only extent, where a public layout fixes it | 1 PR |
+
+## Gaps: implementations
+
+**The Lean client.** Prove, per public operation, that the frames sent are the pure
+encoders' output in order, that every reply goes through a proved decoder, and that an
+error stops the operation without a further send: the per-chunk exchange
+(`exchangeWithRetries`), `connect` and setup, the USER_DATA operations, upload and
+download. Make the `partial` batching loops `readMultiLoop` and `writeMultiLoop` total
+so that they can be reasoned about. About 4 PRs.
+
+**python-snap7.** A fuzz kind for every decoder, request bytes for every operation in the
+corpus, and corpus entries for the new surface as it lands. About 2 PRs in python-snap7.
+
+## TLA+
+
+| Behaviour | Property |
+| --- | --- |
+| python-snap7 `AsyncClient` lock and reconnect | No reply reaches the wrong task; no request runs on a closed connection |
+| Retry and replay with a lost write acknowledgement | A non-idempotent request is never replayed; the uncertainty is reported |
+| Upload and download with abort or disconnect | Every path ends closed or ended; no fragment is sent after an abort |
+| Partner BSEND sequence | No data unit is lost or duplicated; reassembly matches the announced length |
+
+Trace validation of each model against python-snap7's tests, as s7commplus-lean's
+`tla/trace/resubscribe.py` does for s7commplus, found two s7commplus bugs that the models
+alone did not, so it is the default here.
+
+## Phases
+
+1. **Measure it** (1 PR). The codec coverage check and `docs/COVERAGE.md`.
+2. **Close proof gaps in existing modules** (3 to 4 PRs).
+3. **Model the missing surface** (about 18 PRs), likely bugs first: the optimizer, tag
+   operations, date and time values, the diagnostic buffer, routed connect, nodeS7
+   rendering, the DB specification, LOGO! writes, Partner USEND and sequencing, then PPI,
+   discovery and the server.
+4. **Hold python-snap7 to the model** (about 2 PRs in python-snap7), as each codec lands.
+5. **Prove the Lean client's IO** (about 4 PRs).
+6. **TLA+ for concurrency and time** (about 3 PRs), in parallel with phases 3 to 5.
+7. **Declare the boundary.** Every row of COMPLETENESS.md proved, or a named trust
+   boundary with its evidence. That is the 100% point.
+
+About 34 PRs in lean-s7 and 2 in python-snap7.
+
+## Decisions
+
+1. **Scope.** Decided 2026-12-16: everything python-snap7 ships, including PPI frame
+   codecs, PN-DCP discovery codecs and the server's job handling. Upload and download
+   stay in. Serial and raw-socket IO are trust boundaries.
+2. **Definition of 100%.** Proposed: the four parts above, hardware gates separate.
+3. **TLA+.** Proposed: models in `tla/` of this repository, TLC in CI, trace validation
+   from python-snap7's tests.
+4. **This plan in the repository.** Yes, this file.

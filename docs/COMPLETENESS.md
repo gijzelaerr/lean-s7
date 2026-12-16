@@ -37,6 +37,9 @@ S7comm Plus, optimized/symbolic DB access, asynchronous API parity, or every
 possible USER_DATA service. Those are separate scope decisions. Python is a test
 dependency, not a runtime requirement of the client.
 
+The [coverage plan](plans/coverage.md) is the owner's 2026-12-16 scope decision for
+the next milestone: full Lean coverage of everything python-snap7 ships, server included.
+
 Two separate milestones prevent emulator success from implying PLC success:
 
 - **Local-profile candidate:** the non-hardware gates below pass for the declared
