@@ -1147,12 +1147,12 @@ def testServer : IO Unit := do
   let write : List UInt8 := [0x32, 0x01, 0, 0, 0, 1, 0, 14, 0, 6, 0x05, 0x01] ++ spec ++ [0x00, 0x04, 0x00, 0x10, 0xAA, 0xBB]
   let read : List UInt8 := [0x32, 0x01, 0, 0, 0, 2, 0, 14, 0, 0, 0x04, 0x01] ++ spec
   let now : Server.Clock := ⟨2026, 12, 16, 17, 5, 9, 123, 4⟩
-  let s : Server.State := ⟨4, [⟨0x84, 1, [1, 2, 3, 4], false⟩]⟩
+  let s : Server.State := { cpu := 4, mem := [⟨0x84, 1, [1, 2, 3, 4], false⟩] }
   let (wr, s') := Server.handle now s write
   check (wr == .reply (Server.ackData 1 [0x05, 0x01] [0xFF])) "server acknowledges a DB write"
   check ((Server.handle now s' read).1 == .reply (Server.ackData 2 [0x04, 0x01] [0xFF, 0x04, 0x00, 0x10, 0xAA, 0xBB]))
     "server reads back what was written"
-  check ((Server.handle now ⟨4, [⟨0x84, 1, [1, 2, 3, 4], true⟩]⟩ write).1 ==
+  check ((Server.handle now { cpu := 4, mem := [⟨0x84, 1, [1, 2, 3, 4], true⟩] } write).1 ==
     .reply (Server.ackData 1 [0x05, 0x01] [0x03])) "server refuses a write to a read-only area"
   check ((Server.handle now s (read.take 20)).1 == .silent) "server ignores a truncated job"
   -- USER_DATA: read the clock, read SZL 0x0424 (STOP), set a clock the server refuses (century 0x20)
@@ -1167,6 +1167,17 @@ def testServer : IO Unit := do
       List.replicate 16 0)))) "server answers SZL 0x0424 with its CPU state"
   check ((Server.handle now s (userData 5 7 2 ([0xFF, 0x09, 0, 10] ++ [0, 0x20, 0x26, 0x12, 0x16, 0x17, 5, 9, 0x12, 0x34]))).1 ==
     .reply (Server.userDataError 5 0x8104)) "server refuses a clock with century 0x20"
+  -- a download of two bytes into DB 1: request, fragment, end
+  let ascii (text : String) : List UInt8 := text.toList.map fun c => UInt8.ofNat c.toNat
+  let dlParams := [0x1A, 0, 1, 0, 0, 0, 0, 0, 0x09, 0x5F, 0x30, 0x41] ++ ascii "00001" ++ [0x50, 0x0D, 0x31] ++
+    ascii "000002" ++ ascii "000002"
+  let (sent1, d1) := Server.serve now s ([0x32, 0x01, 0, 0, 0, 7, 0, 32, 0, 0] ++ dlParams)
+  check (sent1.length == 2 && d1.download.isSome) "server acknowledges a download and asks for a fragment"
+  let (sent2, d2) := Server.serve now d1 [0x32, 0x03, 0, 0, 0, 8, 0, 2, 0, 6, 0, 0, 0x1B, 0x00, 0, 2, 0, 0xFB, 0xAA, 0xBB]
+  check (sent2.length == 1) "server asks for the end of the download"
+  let (sent3, d3) := Server.serve now d2 [0x32, 0x03, 0, 0, 0, 9, 0, 1, 0, 0, 0, 0, 0x1C]
+  check (sent3.isEmpty && d3.download.isNone && (Server.lookup d3.mem 0x84 1).map (·.data) == some [0xAA, 0xBB, 3, 4])
+    "server stores a finished download"
 
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
