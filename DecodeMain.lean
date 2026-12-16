@@ -54,6 +54,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
+  szlrecord HEX                -> accept TYPE:SERIAL:AS:COPYRIGHT:MODULE STATE PDU:CONN:MPI:BUS
+                                  CODE:V1:V2:V3 SCHAL:PAR:REL:BART:ANL   (python-snap7's typed SZL
+                                  getters on one read_szl payload; STATE is run, stop, unknown or raise)
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
                                   LENTHDR and N_DR then the records)
   value TYPE HEX               -> accept FIELD ...
@@ -578,6 +581,21 @@ private def run (line : String) : String :=
       | .ok f => verdict ([toString f.pduRef, toString f.rId] ++
           f.items.map fun x => if x.isEmpty then "-" else toHex (ByteArray.mk x.toArray))
       | .error _ => "reject"
+    | none => "reject"
+  | ["szlrecord", hex] =>
+    match payload hex with
+    | some b =>
+      let d := b.toList
+      let c := SzlRecords.cpuInfo d
+      let state := match SzlRecords.cpuState d with
+        | none => "raise" | some .run => "run" | some .stop => "stop" | some .unknown => "unknown"
+      let cp := SzlRecords.cpInfo d
+      let o := SzlRecords.orderCode d
+      let p := SzlRecords.protection d
+      verdict [":".intercalate ([c.moduleTypeName, c.serialNumber, c.asName, c.copyright, c.moduleName].map bytesHex),
+        state, s!"{cp.maxPduLength}:{cp.maxConnections}:{cp.maxMpiRate}:{cp.maxBusRate}",
+        s!"{bytesHex o.code}:{o.v1}:{o.v2}:{o.v3}",
+        s!"{p.schSchal}:{p.schPar}:{p.schRel}:{p.bartSch}:{p.anlSch}"]
     | none => "reject"
   | ["diagbuf", hex] =>
     match payload hex with

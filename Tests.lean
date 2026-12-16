@@ -1142,6 +1142,26 @@ def testDiscovery : IO Unit := do
   check ((Discovery.responseFor me 1 (frame.set 15 0x93)).toOption.isNone) "DCP EtherType checked"
   check ((Discovery.decodeFrame (frame.take (frame.length - 1))).toOption.isNone) "DCP truncated block refused"
 
+def testSzlRecords : IO Unit := do
+  -- S7-1500 style SZL 0x0011: catalog record (no version), firmware record V2.9.2, boot loader V3.3.0.
+  let mlfb := Server.padTo 20 0x20 (Server.ascii "6ES7 511-1AK02-0AB0")
+  let record (index : Nat) (tail : List UInt8) := Partner.be16 index ++ mlfb ++ tail
+  let d := Partner.be16 28 ++ Partner.be16 3 ++ record 1 [0, 0, 0, 0, 0, 0] ++ record 7 [0, 0, 0x56, 2, 9, 2] ++
+    record 0x81 [0, 0, 0x56, 3, 3, 0]
+  let o := SzlRecords.orderCode d
+  check (o.code == Server.ascii "6ES7 511-1AK02-0AB0" && o.v1 == 2 && o.v2 == 9 && o.v3 == 2)
+    "order code takes the firmware record, not the boot loader"
+  -- S7-300 text records: the MLFB is found by searching for 6ES7.
+  let text := Server.ascii "CPU 315-2 PN/DP 6ES7 315-2EH14-0AB0 " ++ [0, 3, 2, 4] ++ List.replicate 16 0x20
+  let flat := SzlRecords.orderCode (Partner.be16 28 ++ Partner.be16 2 ++ text)
+  check (flat.code == Server.ascii "6ES7 315-2EH14-0AB0" && flat.v1 == 3 && flat.v2 == 2 && flat.v3 == 4)
+    "order code reads S7-300 text records"
+  check (SzlRecords.cpuState (SzlRecords.encodeCpuState 0x4302 0x48) == some .run) "RUN after STOP is RUN"
+  check (SzlRecords.cpuState (SzlRecords.encodeCpuState 0x4304 0x03) == some .stop) "STOP variant is STOP"
+  check (SzlRecords.cpuState [0, 20, 0, 1, 0x43, 0x02, 0xFF] == none) "a short state reply raises"
+  check (SzlRecords.cpInfo [0, 40, 0, 1, 0, 1, 0x01, 0xE0] == ⟨480, 0, 0, 0⟩) "CP info reads what is there"
+  IO.println "SZL record tests passed"
+
 def testServer : IO Unit := do
   let spec : List UInt8 := [0x12, 0x0A, 0x10, 0x02, 0x00, 0x02, 0x00, 0x01, 0x84, 0x00, 0x00, 0x10]
   let write : List UInt8 := [0x32, 0x01, 0, 0, 0, 1, 0, 14, 0, 6, 0x05, 0x01] ++ spec ++ [0x00, 0x04, 0x00, 0x10, 0xAA, 0xBB]
@@ -1279,6 +1299,7 @@ def main : IO Unit := do
   testPpi
   testDiscovery
   testServer
+  testSzlRecords
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&

@@ -75,6 +75,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   by the client.
 - `LeanS7/ServerSession.lean`: the server's ISO connection (`_handle_client`: COTP connection request and confirmation,
   data-frame reassembly, disconnect) on the bytes one client sends, with reassembly and confirmation proofs.
+- `LeanS7/SzlRecords.lean`: python-snap7's typed SZL getters (`snap7.szl`: CPU info, CPU state, CP info, order code,
+  protection) with read-back, firmware-record and server-agreement proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is
