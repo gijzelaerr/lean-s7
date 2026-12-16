@@ -36,6 +36,6 @@ What is not proved, by design or for now, and the evidence that stands in for a 
 
 | Boundary | Modules | Evidence instead |
 | --- | --- | --- |
-| The client's IO beyond the chunk and batching loops: the per-chunk exchange, connection setup, USER_DATA operations and transfers | `Client`, `Transport` | `IOPlan` proves the area and multi-item chunk loops and the multi-item batching loop on a recording exchange; everything else reads controller bytes only through the proved decoders; `integration/run.py`, the scripted peers and runs on real controllers |
+| The client's IO beyond its loops: the exchange inside each loop, connection setup, and the single-request USER_DATA operations | `Client`, `Transport` | `IOPlan` proves the area and multi-item chunk loops, the multi-item batching loop and the retry loop on a recording exchange, and every client loop (SZL, USER_DATA, upload and download fragments included) is total; everything else reads controller bytes only through the proved decoders; `integration/run.py`, the scripted peers and runs on real controllers |
 | Controller behaviour | Counter/timer addressing, SZL field meaning, service availability | The captures and hardware runs cited in COMPLETENESS.md (gate H1) |
 | TCP and sockets | Lean's `Std.Async.TCP` | Out of this repository's scope; deadline and close behaviour are tested (gate H2) |
