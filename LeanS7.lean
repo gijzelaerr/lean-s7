@@ -27,6 +27,7 @@ import LeanS7.TagAddress
 import LeanS7.TagRender
 import LeanS7.Logo
 import LeanS7.Partner
+import LeanS7.PartnerSequence
 import LeanS7.Diagnostic
 import LeanS7.Optimizer
 import LeanS7.DateTime

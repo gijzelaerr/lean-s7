@@ -25,6 +25,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   partner HEX                  -> accept PDUREF SEQUENCE DUREF LAST RID BLOCKLENGTH PAYLOADHEX
                                   (a BSEND data frame; LAST 1 for the last data unit, BLOCKLENGTH `-` when absent)
   partnerack HEX               -> accept PDUREF SEQUENCE ERRORCODE
+  bsendrecv COUNTER HEX,HEX... -> accept OUTCOME ACKS COUNTER  (Partner._b_recv_loop on these frames; OUTCOME
+                                  block:HEX, usend or incomplete; ACKS PDUREF.SEQ,... or `-`; reject when a frame
+                                  is not a strict BSEND or USEND frame, `error` when the loop raises)
   usend HEX                    -> accept PDUREF RID ITEMHEX ...  (a USEND frame, one to four data blocks, `-` empty)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
                                   (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
@@ -397,6 +400,25 @@ private def run (line : String) : String :=
           toString u.rId, (u.blockLength.map toString).getD "-", toHex (ByteArray.mk u.payload.toArray)]
       | .error _ => "reject"
     | none => "reject"
+  | ["bsendrecv", counter, frames] =>
+    let parsed := (if frames == "-" then [] else frames.splitOn ",").mapM fun h => do
+      let data ← payload h
+      match Partner.decodeBsend data.toList, Partner.decodeUsend data.toList with
+      | .ok u, _ => some (Partner.Frame.bsend u)
+      | _, .ok f => some (Partner.Frame.usend f)
+      | _, _ => none
+    match parsed, counter.toNat? with
+    | some fs, some c =>
+      match Partner.recvLoop (.init c) fs with
+      | .ok (outcome, st) =>
+        let o := match outcome with
+          | .block d => "block:" ++ (if d.isEmpty then "-" else toHex (ByteArray.mk d.toArray))
+          | .usend _ => "usend"
+          | .incomplete => "incomplete"
+        let acks := if st.acks.isEmpty then "-" else ",".intercalate (st.acks.map fun (r, q) => s!"{r}.{q}")
+        verdict [o, acks, toString st.counter]
+      | .error _ => "accept error"
+    | _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with
     | some data =>

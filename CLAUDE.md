@@ -59,6 +59,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   parses them, their DB 1 ranges, read values and written bytes, with round-trip proofs; not used by the client.
 - `LeanS7/Partner.lean`: partner (peer-to-peer) BSEND and USEND data frames and acknowledgements as
   python-snap7's `Partner` builds them, with round-trip and canonical-form proofs; not used by the client.
+- `LeanS7/PartnerSequence.lean`: how `Partner.b_send` splits a block and `_b_recv_loop` acknowledges and
+  reassembles it, with PDU-fit and reassembly proofs; not used by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is
