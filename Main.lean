@@ -67,11 +67,16 @@ def runTagIntegration (host portString : String) : IO Unit := do
       (tag 0 6 4 "BOOL", [.bool true, .bool false, .bool true, .bool true]),
       (tag 4 0 2 "INT", [.int (-2), .int 300]),
       (tag 8 0 1 "REAL", [.nat 0x3f800000]),
-      (tag 12 0 1 "DTL", [.dtl ⟨2024, 2, 29, 5, 12, 30, 15, 123456789⟩])]
+      (tag 12 0 1 "DTL", [.dtl ⟨2024, 2, 29, 5, 12, 30, 15, 123456789⟩]),
+      (tag 30 0 1 "STRING[6]", [.chars [0x53, 0x37]]),
+      (tag 40 0 1 "WSTRING[3]", [.wchars [0x3A9]]),
+      (tag 50 0 1 "FSTRING[4]", [.chars [0x41]])]
     for (t, values) in tags do
       client.writeTag t values
     for (t, _) in tags do
       IO.println s!"tag {String.mk t.datatype} {" ".intercalate ((← client.readTag t).map TagValue.Scalar.text)}"
+    let all ← client.readTags (tags.map (·.1))
+    IO.println s!"tags {" | ".intercalate (all.map fun vs => " ".intercalate (vs.map TagValue.Scalar.text))}"
     -- a value the type cannot hold is refused before any IO
     match ← (client.writeTag (tag 4 0 1 "INT") [.int 40000]).toBaseIO with
     | .ok () => throw <| IO.userError "an INT of 40000 was written"
