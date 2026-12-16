@@ -1178,6 +1178,15 @@ def testServer : IO Unit := do
   let (sent3, d3) := Server.serve now d2 [0x32, 0x03, 0, 0, 0, 9, 0, 1, 0, 0, 0, 0, 0x1C]
   check (sent3.isEmpty && d3.download.isNone && (Server.lookup d3.mem 0x84 1).map (·.data) == some [0xAA, 0xBB, 3, 4])
     "server stores a finished download"
+  -- a TCP session: connection request with TSAPs, a setup job split over two data frames
+  let cr : List UInt8 := [3, 0, 0, 22, 17, 0xE0, 0, 0, 0x12, 0x34, 0, 0xC0, 1, 9, 0xC1, 2, 1, 0, 0xC2, 2, 1, 2]
+  let setup : List UInt8 := [0x32, 0x01, 0, 0, 0, 9, 0, 8, 0, 0, 0xF0, 0, 0, 1, 0, 1, 0x03, 0xC0]
+  let frames := Server.dtFrame (setup.take 5) false ++ Server.dtFrame (setup.drop 5) true
+  let cc : List UInt8 := [3, 0, 0, 22, 17, 0xD0, 0x12, 0x34, 0, 1, 0, 0xC0, 1, 9, 0xC1, 2, 1, 0, 0xC2, 2, 1, 2]
+  let reply := Server.tpkt ([2, 0xF0, 0x80] ++ Server.handleSetup ⟨1, 9, setup.drop 10, []⟩)
+  check ((Server.session now s (cr ++ frames)).1 == cc ++ reply) "server session confirms and answers a split job"
+  check ((Server.session now s (cr ++ Server.tpkt [6, 0x80, 0, 0, 0, 1, 0])).1 == cc ++ Server.dcBytes ⟨0x1234, 9, none, none⟩)
+    "server session confirms a disconnect"
 
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=

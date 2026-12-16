@@ -48,6 +48,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   SENT the frames sent for each, `+`-joined hex, or `-` for none; CPU the CPU state
                                   0, 4 or 8; CLOCK Y.MO.D.H.MI.S.MS.WEEKDAY what datetime.now() reads; AREAS
                                   CODE.INDEX.RO.DATAHEX,... or `-`, the registered areas; CPU and AREAS at the end)
+  serversession CPU CLOCK AREAS HEX -> accept HEX CPU AREAS  (python-snap7's Server._handle_client on the bytes HEX
+                                  one client sends over TCP: what the server sends back, then the CPU state and
+                                  areas when the connection ends; CPU, CLOCK and AREAS as for serverjob)
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
@@ -545,6 +548,28 @@ private def run (line : String) : String :=
         (acc.1 ++ [if frames.isEmpty then "-" else "+".intercalate (frames.map bytesHex)], s'))
         ([], { cpu := UInt8.ofNat cpu, mem := m })
       verdict [";".intercalate sent, toString s.cpu.toNat, showAreas s.mem]
+    | _, _, _, _ => "reject"
+  | ["serversession", cpuText, clockText, areas, hex] =>
+    let parseArea (text : String) : Option Server.Area :=
+      match text.splitOn "." with
+      | [code, index, ro, dataHex] => do
+        let c ← code.toNat?
+        let i ← index.toNat?
+        let d ← payload dataHex
+        pure ⟨UInt8.ofNat c, i, d.toList, ro == "1"⟩
+      | _ => none
+    let showAreas (m : Server.Memory) : String :=
+      if m.isEmpty then "-" else ",".intercalate (m.map fun a =>
+        s!"{a.code.toNat}.{a.index}.{if a.readOnly then 1 else 0}.{bytesHex a.data}")
+    let clock : Option Server.Clock :=
+      match (clockText.splitOn ".").mapM String.toNat? with
+      | some [y, mo, d, h, mi, s, ms, wd] => some ⟨y, mo, d, h, mi, s, ms, wd⟩
+      | _ => none
+    match (if areas == "-" then some [] else (areas.splitOn ",").mapM parseArea), payload hex,
+        cpuText.toNat?, clock with
+    | some m, some stream, some cpu, some now =>
+      let (out, s) := Server.session now { cpu := UInt8.ofNat cpu, mem := m } stream.toList
+      verdict [bytesHex out, toString s.cpu.toNat, showAreas s.mem]
     | _, _, _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with
