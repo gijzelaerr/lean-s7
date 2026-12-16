@@ -22,6 +22,7 @@ import LeanS7.ResponseDecoderAssurance
 import LeanS7.CanonicalResponseAssurance
 import LeanS7.CanonicalEncodingAssurance
 import LeanS7.DbLayout
+import LeanS7.DbSpec
 import LeanS7.TagAddress
 import LeanS7.TagRender
 import LeanS7.Logo

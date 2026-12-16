@@ -39,6 +39,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/TagValue.lean`: the values in a tag's bytes as python-snap7's `decode_tag`/`encode_tag` read and
   write them (BOOL arrays bit by bit, STRING, FSTRING and WSTRING), with round-trip, exact-size and
   kept-bits proofs; used by `Client.readTag`, `Client.readTags` and `Client.writeTag`.
+- `LeanS7/DbSpec.lean`: python-snap7's DB specification text (`parse_specification`) and where `Row.get_value`
+  reads each entry, with round trips from entries and from `DbLayout` leaves; not used by the client.
 - `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
   `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.
