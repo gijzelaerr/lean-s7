@@ -28,6 +28,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/RetryPolicy.lean`: conservative operation-aware replay policy.
 - `LeanS7/WriteProgress.lean`: structured acknowledged/rejected/uncertain wire writes.
 - `LeanS7/ValueCodecAssurance.lean`: actual surrounded value-codec round-trip proofs.
+- `LeanS7/Diagnostic.lean`: diagnostic buffer (SZL 0x00A0) records as python-snap7 reads them, with
+  round-trip and canonical-form proofs; used by `Client.readDiagnosticBuffer`.
 - `LeanS7/RequestEncoderAssurance.lean`: every request encoder decodes back through `decodeJob` or
   `decodeUserDataRequest` to its exact sections and size.
 - `LeanS7/SequenceConformance.lean`: mixed multi-item and USER_DATA conversation vectors.

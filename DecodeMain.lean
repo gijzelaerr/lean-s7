@@ -18,6 +18,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   partner HEX                  -> accept PDUREF SEQUENCE DUREF LAST RID BLOCKLENGTH PAYLOADHEX
                                   (a BSEND data frame; LAST 1 for the last data unit, BLOCKLENGTH `-` when absent)
   partnerack HEX               -> accept PDUREF SEQUENCE ERRORCODE
+  diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
+                                  (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
+                                  LENTHDR and N_DR then the records)
 
   enc readclock REF | listblocks REF | listblocksoftype REF TYPE | blockinfo REF TYPE NUMBER
   enc szl REF ID INDEX | szlnext REF SEQUENCE | dbread REF DB START SIZE
@@ -305,6 +308,16 @@ private def run (line : String) : String :=
       match Partner.decodeBsend data.toList with
       | .ok u => verdict [toString u.pduRef, toString u.sequence, toString u.duRef, if u.last then "1" else "0",
           toString u.rId, (u.blockLength.map toString).getD "-", toHex (ByteArray.mk u.payload.toArray)]
+      | .error _ => "reject"
+    | none => "reject"
+  | ["diagbuf", hex] =>
+    match payload hex with
+    | some data =>
+      if data.size < 4 then "reject" else
+      let word (i : Nat) : UInt16 := UInt16.ofNat (data.get! i).toNat * 256 + UInt16.ofNat (data.get! (i + 1)).toNat
+      let szl : S7.Szl := S7.Szl.mk 0x00A0 0 (word 0) (word 2) (data.extract 4 data.size)
+      match Diagnostic.parseDiagnosticBuffer szl with
+      | .ok es => verdict (es.map fun e => s!"{e.eventId}:{toHex (ByteArray.mk e.info.toArray)}:{toHex (ByteArray.mk e.timestamp.toArray)}")
       | .error _ => "reject"
     | none => "reject"
   | ["partnerack", hex] =>
