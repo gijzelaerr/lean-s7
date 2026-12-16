@@ -44,6 +44,7 @@ from snap7.s7protocol import S7Area, S7Function, S7PDUType, S7WordLen
 from snap7.server import Server
 from snap7.type import SrvArea
 from stateful_faults import run_stateful_faults
+from tag_operations import run_tag_operations
 from timeout_cleanup import run_timeout_cleanup
 from transfer_deadlines import run_transfer_deadlines
 from transport_resources import run_transport_resources
@@ -1743,6 +1744,7 @@ def main() -> None:
         run_clock_assurance(root)
         run_operation_conformance()
         run_value_conformance()
+        run_tag_operations(root)
         run_conversation_conformance()
         run_session_conformance()
         run_management_conformance()

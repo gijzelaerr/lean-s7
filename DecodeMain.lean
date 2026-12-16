@@ -25,6 +25,11 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   (TYPE date, tod, ltod, ldt, char, wchar: one number; time, ltime: a signed
                                   number; s5time: milliseconds; dt: YEAR MONTH DAY HOUR MINUTE SECOND MS WEEKDAY;
                                   dtl: YEAR MONTH DAY WEEKDAY HOUR MINUTE SECOND NS)
+  tagvalue TYPE COUNT BIT HEX  -> accept VALUE ...         (python-snap7's decode_tag on a DB tag; BOOL 0/1,
+                                  numbers as numbers, REAL/LREAL as their bits, DT and DTL as `value` fields
+                                  joined by `:`)
+  tagencode TYPE COUNT BIT CURHEX VALUES -> accept HEX       (python-snap7's encode_tag; VALUES comma-separated
+                                  in tagvalue's form, CURHEX the bytes the tag holds now)
   optimize GAP BLOCK PDU MAX ITEMS -> accept PACKET ...
                                   (python-snap7's read optimizer; ITEMS `A.D.O.B.L,...` or `-`, item index =
                                   position; PACKET `/`-separated blocks `AREA.DB.START.LENGTH.INDEX+INDEX...`)
@@ -68,6 +73,28 @@ private def hexDigit (n : Nat) : Char :=
 private def toHex (data : ByteArray) : String :=
   String.ofList <| data.toList.flatMap fun byte =>
     [hexDigit (byte.toNat / 16), hexDigit (byte.toNat % 16)]
+
+private def tagOf (datatype : String) (count bit : Nat) : TagAddress.Tag :=
+  { area := .db, db := 1, offset := 0, bit := bit, datatype := datatype.toList, count := count }
+
+private def signedTypes : List String := ["SINT", "INT", "DINT", "LINT", "TIME", "LTIME"]
+
+private def parseScalar (datatype text : String) : Option TagValue.Scalar :=
+  if datatype == "BOOL" then
+    match text with
+    | "0" => some (.bool false)
+    | "1" => some (.bool true)
+    | _ => none
+  else if signedTypes.contains datatype then (text.toInt?).map .int
+  else if datatype == "DT" then
+    match (text.splitOn ":").mapM String.toNat? with
+    | some [y, mo, d, h, mi, s, ms, wd] => some (.dt ⟨y, mo, d, h, mi, s, ms, wd⟩)
+    | _ => none
+  else if datatype == "DTL" then
+    match (text.splitOn ":").mapM String.toNat? with
+    | some [y, mo, d, wd, h, mi, s, ns] => some (.dtl ⟨y, mo, d, wd, h, mi, s, ns⟩)
+    | _ => none
+  else (text.toNat?).map .nat
 
 private def verdict (fields : List String) : String := String.intercalate " " ("accept" :: fields)
 
@@ -369,6 +396,20 @@ private def run (line : String) : String :=
           toString t.tsap]
       | none => "reject"
     | none => "reject"
+  | ["tagvalue", datatype, count, bit, hex] =>
+    match count.toNat?, bit.toNat?, payload hex with
+    | some count, some bit, some data =>
+      match TagValue.decodeTag (tagOf datatype count bit) data.toList with
+      | some values => verdict (values.map TagValue.Scalar.text)
+      | none => "reject"
+    | _, _, _ => "reject"
+  | ["tagencode", datatype, count, bit, current, values] =>
+    match count.toNat?, bit.toNat?, payload current, (values.splitOn ",").mapM (parseScalar datatype) with
+    | some count, some bit, some current, some values =>
+      match TagValue.encodeTag (tagOf datatype count bit) current.toList values with
+      | some bytes => verdict [toHex ⟨bytes.toArray⟩]
+      | none => "reject"
+    | _, _, _, _ => "reject"
   | ["optimize", g, m, pdu, k, items] =>
     match g.toNat?, m.toNat?, pdu.toNat?, k.toNat? with
     | some g, some m, some pdu, some k =>

@@ -13,6 +13,7 @@ import LeanS7.Correlation
 import LeanS7.RetryPolicy
 import LeanS7.WriteProgress
 import LeanS7.Diagnostic
+import LeanS7.TagValue
 
 namespace LeanS7
 
@@ -787,6 +788,43 @@ def Client.timersRead (client : Client) (start count : Nat) : IO ByteArray :=
 
 def Client.timersWrite (client : Client) (start : Nat) (payload : ByteArray) : IO Unit :=
   client.writeArea .timers 0 start payload
+
+/-- The S7 area a tag address names. -/
+def tagArea : TagAddress.Area → S7.Area
+  | .db => .dataBlocks
+  | .marker => .markers
+  | .input => .processInputs
+  | .output => .processOutputs
+
+private def tagSize (tag : TagAddress.Tag) : IO Nat := do
+  if tag.db ≥ 65536 then
+    throw <| ClientError.invalidInput s!"DB number must be at most 65535, got {tag.db}"
+  match TagValue.layout tag.datatype, tag.size with
+  | some _, some size => pure size
+  | _, _ => throw <| ClientError.invalidInput s!"tag type {String.mk tag.datatype} is not supported"
+
+/-- python-snap7's `read_tag`: the tag's values, from one area read of `Tag.size` bytes
+    (`TagValue.decodeTag`). -/
+def Client.readTag (client : Client) (tag : TagAddress.Tag) : IO (List TagValue.Scalar) := do
+  let size ← tagSize tag
+  let data ← client.readArea (tagArea tag.area) tag.db.toUInt16 tag.offset size
+  match TagValue.decodeTag tag data.toList with
+  | some values => pure values
+  | none => throw <| ClientError.protocol s!"tag {String.mk tag.datatype} bytes hold no valid value"
+
+/-- python-snap7's `write_tag`: one area write of `Tag.size` bytes (`TagValue.encodeTag`). A
+    BOOL tag reads its bytes first and keeps their other bits; a concurrent change to those
+    bits between the read and the write is lost, as in python-snap7. -/
+def Client.writeTag (client : Client) (tag : TagAddress.Tag) (values : List TagValue.Scalar) : IO Unit := do
+  let size ← tagSize tag
+  let area := tagArea tag.area
+  let current ←
+    if tag.datatype = TagAddress.boolType then
+      pure (← client.readArea area tag.db.toUInt16 tag.offset size).toList
+    else pure (List.replicate size 0)
+  match TagValue.encodeTag tag current values with
+  | some bytes => client.writeArea area tag.db.toUInt16 tag.offset ⟨bytes.toArray⟩
+  | none => throw <| ClientError.invalidInput s!"values do not fit tag type {String.mk tag.datatype}"
 
 def readResponseContribution (range : S7.MemoryRange) : Nat :=
   let size := range.count * range.area.elementSize

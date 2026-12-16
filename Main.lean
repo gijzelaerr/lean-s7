@@ -50,6 +50,37 @@ def endpointOfString (host : String) : Transport.Endpoint :=
     | some address => .ipv6 address
     | none => .hostname host
 
+/-- Writes four DB 1 tags with `writeTag` and prints what `readTag` reads back, one line per
+    tag; `integration/tag_operations.py` checks the bytes and the lines. -/
+def runTagIntegration (host portString : String) : IO Unit := do
+  let some portNat := portString.toNat?
+    | throw <| IO.userError s!"invalid TCP port: {portString}"
+  let client ← Client.connect {
+    endpoint := endpointOfString host
+    port := UInt16.ofNat portNat
+    operationTimeoutMs := some 1000
+  }
+  try
+    let tag (offset bit count : Nat) (datatype : String) : TagAddress.Tag :=
+      { area := .db, db := 1, offset := offset, bit := bit, datatype := datatype.toList, count := count }
+    let tags : List (TagAddress.Tag × List TagValue.Scalar) := [
+      (tag 0 6 4 "BOOL", [.bool true, .bool false, .bool true, .bool true]),
+      (tag 4 0 2 "INT", [.int (-2), .int 300]),
+      (tag 8 0 1 "REAL", [.nat 0x3f800000]),
+      (tag 12 0 1 "DTL", [.dtl ⟨2024, 2, 29, 5, 12, 30, 15, 123456789⟩])]
+    for (t, values) in tags do
+      client.writeTag t values
+    for (t, _) in tags do
+      IO.println s!"tag {String.mk t.datatype} {" ".intercalate ((← client.readTag t).map TagValue.Scalar.text)}"
+    -- a value the type cannot hold is refused before any IO
+    match ← (client.writeTag (tag 4 0 1 "INT") [.int 40000]).toBaseIO with
+    | .ok () => throw <| IO.userError "an INT of 40000 was written"
+    | .error error =>
+      unless classifyClientError error == .invalidInput do throw error
+      IO.println "tag refused out of range"
+  finally
+    client.disconnect
+
 def runIntegration (host portString : String) (testReconnect : Bool := false) : IO Unit := do
   let some portNat := portString.toNat?
     | throw <| IO.userError s!"invalid TCP port: {portString}"
@@ -729,6 +760,7 @@ def main (args : List String) : IO Unit := do
   | ["integration-live-correlation", host, port, plan] =>
       LiveCorrelationTests.runIntegration host port plan
   | ["integration", host, port] => runIntegration host port
+  | ["integration-tags", host, port] => runTagIntegration host port
   | ["integration-concurrency", host, port, mode] =>
       ConcurrencyTests.runIntegration host port mode
   | ["integration-compound", host, port, mode] =>
