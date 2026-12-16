@@ -66,7 +66,7 @@ def run_timeout_cleanup(root: Path) -> None:
                 # Max-budget timers must not keep sleeping native workers alive.
                 subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-timeout-cleanup",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),

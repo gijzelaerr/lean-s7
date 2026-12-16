@@ -155,7 +155,7 @@ def run(root: Path, library: Path) -> dict:
             _check(api.Srv_StartTo(server, b"127.0.0.1"), "start localhost")
             result = subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-native",
                     "127.0.0.1",
                     str(port.value),

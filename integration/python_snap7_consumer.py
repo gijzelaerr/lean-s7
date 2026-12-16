@@ -710,7 +710,7 @@ def assemble(
     It does not correlate PDU references: that is python-snap7's job, which
     ``client_loop_rejection`` tests on the library's own loops.
     Returns (completed, payload, index of the rejected or last fragment)."""
-    del references  # correlation is left to python-snap7 (lean-s7#67)
+    del references  # correlation is left to python-snap7 (s7-lean#67)
     payload: list[int] = []
     for index, pdu in enumerate(responses):
         try:

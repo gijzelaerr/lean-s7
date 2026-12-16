@@ -1,10 +1,10 @@
 """Capture the request PDUs the official native Snap7 client sends for each operation.
 
 The native client library (pinned and built by ``native_snap7_build.py``; never linked into
-lean-s7) is pointed at a recording stub peer on localhost. The stub completes the COTP and
+s7-lean) is pointed at a recording stub peer on localhost. The stub completes the COTP and
 S7 setup handshake, records the first S7 PDU the client sends for the operation and closes.
 The recorded bytes are independent evidence for the request encoders: they come from a
-different implementation than lean-s7, python-snap7 and the conformance corpus.
+different implementation than s7-lean, python-snap7 and the conformance corpus.
 
     python integration/native_client_requests.py --library .lake/native-snap7/snap7.dll
 """

@@ -8,7 +8,7 @@ import time
 from typing import IO, Any
 
 #: Exit status of a Windows fast-fail abort (``STATUS_STACK_BUFFER_OVERRUN``). On the
-#: hosted Windows runner the lean-s7 executable sometimes dies with it while it
+#: hosted Windows runner the s7-lean executable sometimes dies with it while it
 #: connects, in the Lean runtime's libuv (#58).
 WINDOWS_FAST_FAIL = 0xC0000409
 

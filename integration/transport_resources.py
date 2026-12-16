@@ -56,7 +56,7 @@ def _serve(listener: socket.socket, mode: str, errors: list[Exception]) -> None:
 
 
 def run_transport_resources() -> None:
-    executable = Path(__file__).resolve().parents[1] / ".lake/build/bin/lean-s7"
+    executable = Path(__file__).resolve().parents[1] / ".lake/build/bin/s7-lean"
     for mode in (
         "exact",
         "reserved",

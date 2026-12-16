@@ -34,7 +34,7 @@ API parity are not release requirements for this profile.
   ([report](../reports/real-controllers-2026-11-28.md)), which is evidence for the
   services listed there, not a qualified profile. Counter/timer read addressing has
   been observed on one S7-300 CPU with python-snap7
-  ([report](../reports/real-s7-300-counters-timers-2026-12-01.md)); lean-s7's own
+  ([report](../reports/real-s7-300-counters-timers-2026-12-01.md)); s7-lean's own
   counter/timer reads on hardware, counter/timer writes and controller-specific
   management semantics still need independent captures or hardware.
   Read/write tests against the emulator are not evidence of physical controller
@@ -66,15 +66,15 @@ Use the same toolchain and add a dependency to a consumer's `lakefile.toml`:
 
 ```toml
 [[require]]
-name = "lean-s7"
-git = "https://github.com/gijzelaerr/lean-s7.git"
+name = "s7-lean"
+git = "https://github.com/gijzelaerr/s7-lean.git"
 rev = "<reviewed-full-commit-hash>"
 ```
 
 Choose a published full commit hash rather than a moving branch, then run
 `lake update` and commit the consumer's `lake-manifest.json`. Import `LeanS7` for
 the public library or `LeanS7.Client` for the client surface. The separate
-`lean-s7-fuzz` executable and JSON/session fixtures are test tooling, not runtime
+`s7-lean-fuzz` executable and JSON/session fixtures are test tooling, not runtime
 requirements. No prebuilt binary distribution is promised.
 
 An offline external consumer check builds a separate temporary Lake package,
@@ -91,7 +91,7 @@ Git retrieval, a release archive, cross compilation or PLC interoperability.
 Independent endpoint cross-tests build an unmodified, SHA-256-pinned official
 native Snap7 source revision into `.lake/native-snap7`, then exercise localhost
 PDU240/480 profiles. A C++ compiler and network access for the initial source
-archive download are required. The native library is not linked into lean-s7:
+archive download are required. The native library is not linked into s7-lean:
 
 ```console
 python integration/native_snap7_build.py

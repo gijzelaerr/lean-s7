@@ -6,15 +6,15 @@ import LeanS7.Client
 recording stub peer and stores the first request it sends for each operation (and the
 follow-up it sends after a fragment that announces more data) in
 `integration/native_client_requests.json`. The strings below are those PDUs with the PDU
-reference zeroed. They come from an implementation independent of lean-s7, python-snap7
+reference zeroed. They come from an implementation independent of s7-lean, python-snap7
 and the conformance corpus, so agreement here cannot be a shared assumption; the
 `0x11`/`0x12` follow-up method error was exactly such a shared assumption.
 
-Native encodings that lean-s7 deliberately does not mirror:
-   - plc-status: lean-s7 reads the CPU state through SZL, not the native status request
-   - read-db-bit-1.3: lean-s7 has no bit-addressed request; bits are a byte read-modify-write
+Native encodings that s7-lean deliberately does not mirror:
+   - plc-status: s7-lean reads the CPU state through SZL, not the native status request
+   - read-db-bit-1.3: s7-lean has no bit-addressed request; bits are a byte read-modify-write
    - read-db300-word-0x1fe: native reads words with the WORD transport size and an element count
-   - write-db-bit-5.3: lean-s7 has no bit-addressed request; bits are a byte read-modify-write
+   - write-db-bit-5.3: s7-lean has no bit-addressed request; bits are a byte read-modify-write
    - write-mk-word: native writes words with the WORD transport size and an element count
 
 This is evidence for the request bytes only, not controller qualification. -/

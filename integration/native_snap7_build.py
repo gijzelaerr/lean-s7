@@ -83,7 +83,7 @@ def build(root: Path) -> Path:
         "Darwin": "libsnap7.dylib",
         "Windows": "snap7.dll",
     }.get(system, "libsnap7.so")
-    with tempfile.TemporaryDirectory(prefix="lean-s7-native-build-") as directory:
+    with tempfile.TemporaryDirectory(prefix="s7-lean-native-build-") as directory:
         staging = Path(directory)
         archive = staging / "source.tar.gz"
         with (

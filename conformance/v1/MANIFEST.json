@@ -11,7 +11,7 @@
       "schema_version": 1,
       "bytes": 167472,
       "sha256": "2b58609e1dab2ffab341fb7410fc3acc0a0526edfbd08a078c3eca7a6c6822ca",
-      "generator": "lake exe lean-s7-conformance conversations"
+      "generator": "lake exe s7-lean-conformance conversations"
     },
     {
       "name": "cotp-data.json",
@@ -19,7 +19,7 @@
       "schema_version": 1,
       "bytes": 1547,
       "sha256": "cd8e9b7b7db980a6f2f5d04360d469f97cd4ea9db0aece243eb4a4251a8c9417",
-      "generator": "lake exe lean-s7-conformance cotp"
+      "generator": "lake exe s7-lean-conformance cotp"
     },
     {
       "name": "decode.json",
@@ -35,7 +35,7 @@
       "schema_version": 1,
       "bytes": 75057,
       "sha256": "951afcfef3290b6715ed1aa1a826b699a6cf16f3f90caf00b226a472bb1f3dcb",
-      "generator": "lake exe lean-s7-conformance management"
+      "generator": "lake exe s7-lean-conformance management"
     },
     {
       "name": "operations.json",
@@ -43,7 +43,7 @@
       "schema_version": 1,
       "bytes": 10044,
       "sha256": "3bcc702cf99ee7a8e2fe2c1716ba25eedfbdfde8fd3e3582c9d07cd2a503d684",
-      "generator": "lake exe lean-s7-conformance operations"
+      "generator": "lake exe s7-lean-conformance operations"
     },
     {
       "name": "s7.json",
@@ -51,7 +51,7 @@
       "schema_version": 1,
       "bytes": 26047,
       "sha256": "d6eea90a46bcd53e33caf1fa8110f2c3ec709bd9aeb5b58f0cae74f0e947a520",
-      "generator": "lake exe lean-s7-conformance s7"
+      "generator": "lake exe s7-lean-conformance s7"
     },
     {
       "name": "sessions.json",
@@ -59,7 +59,7 @@
       "schema_version": 1,
       "bytes": 179686,
       "sha256": "7772e719874b11e44f121f76795f263820af78cd6f6d6fae747f0683ea69a8e4",
-      "generator": "lake exe lean-s7-conformance sessions"
+      "generator": "lake exe s7-lean-conformance sessions"
     },
     {
       "name": "tpkt.json",
@@ -67,7 +67,7 @@
       "schema_version": 1,
       "bytes": 2197,
       "sha256": "e7836ee77bb35f066abd02ac266a448f478bc3906e68770dfd875b2a0c2547de",
-      "generator": "lake exe lean-s7-conformance"
+      "generator": "lake exe s7-lean-conformance"
     },
     {
       "name": "values.json",
@@ -75,7 +75,7 @@
       "schema_version": 1,
       "bytes": 63299,
       "sha256": "baea97a3385257e5af97eb686a098308e404f1669fbc29542802ecfcd9409db1",
-      "generator": "lake exe lean-s7-conformance values"
+      "generator": "lake exe s7-lean-conformance values"
     }
   ]
 }

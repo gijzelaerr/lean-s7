@@ -1,6 +1,6 @@
 """Record the full request sequence of the official native Snap7 client for chunked transfers.
 
-The pinned native client library (see ``native_snap7_build.py``; never linked into lean-s7)
+The pinned native client library (see ``native_snap7_build.py``; never linked into s7-lean)
 reads and writes more elements than fit one PDU against a stub peer that answers every
 read with zero bytes and acknowledges every write. The requests it sends (function, area,
 word length, element count and raw wire address) are the golden file
@@ -11,7 +11,7 @@ The counter and timer scenarios show the native client advancing each request by
 bytes transferred (500 counters from 16 at PDU 480: addresses 16, 478, 940). A CPU 315-2 DP
 has shown that step to be wrong: the address is the counter or timer number, so the second
 request belongs at 16 + 231 = 247 (reports/real-s7-300-counters-timers-2026-12-01.md).
-lean-s7 advances by elements; the golden file keeps the native behavior as recorded.
+s7-lean advances by elements; the golden file keeps the native behavior as recorded.
 
     python integration/native_client_chunks.py --library .lake/native-snap7/snap7.dll --check
 """

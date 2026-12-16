@@ -57,7 +57,7 @@ def main() -> int:
         [args.tshark, "--version"], check=True, capture_output=True, text=True
     ).stdout.splitlines()[0]
     print(version)
-    with tempfile.TemporaryDirectory(prefix="lean-s7-addresses-") as directory:
+    with tempfile.TemporaryDirectory(prefix="s7-lean-addresses-") as directory:
         path = Path(directory) / "addresses.pcap"
         path.write_bytes(capture([bytes(case["packet"]) for case in cases]))
         output = subprocess.run(

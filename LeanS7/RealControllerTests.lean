@@ -1,6 +1,6 @@
 import LeanS7.Client
 
-/-! Regression vectors from real controllers. Most come from lean-s7's own runs against
+/-! Regression vectors from real controllers. Most come from s7-lean's own runs against
 four physical S7-1200/1500 controllers in a remote lab on 2026-11-28 (`reports/real-controllers-2026-11-28.md`):
 a CPU 1211C FW V4.7.4, a CPU 1511-1 PN FW V2.9.9, and two CPU 1512SP F-1 PN at FW V2.6.1
 and V4.1.6, all with PUT/GET enabled. Each string is an S7 PDU exactly as captured;

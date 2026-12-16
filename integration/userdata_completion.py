@@ -94,7 +94,7 @@ def run_userdata_completion(root: Path) -> None:
                 try:
                     subprocess.run(
                         [
-                            str(root / ".lake/build/bin/lean-s7"),
+                            str(root / ".lake/build/bin/s7-lean"),
                             "integration-userdata-completion",
                             "127.0.0.1",
                             str(listener.getsockname()[1]),

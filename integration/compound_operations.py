@@ -266,7 +266,7 @@ def run_compound_operations(root: Path, deadline_rounds: int = 2) -> None:
             worker.start()
             process = subprocess.Popen(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-compound-fresh-budget"
                     if fresh_budget_control
                     else "integration-compound",

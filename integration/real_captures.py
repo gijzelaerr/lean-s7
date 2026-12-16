@@ -12,7 +12,7 @@ TPKT/COTP/S7 streams, and then checks:
 
 * every PLC USER_DATA response is accepted by the Lean decoders (envelope, block
   counts/list/info payloads, clock) and agrees with an independent BCD decoding;
-* every client request that lean-s7 can build is reproduced byte-for-byte by the Lean
+* every client request that s7-lean can build is reproduced byte-for-byte by the Lean
   encoder (read clock, list blocks, list blocks of type, block info, read SZL and
   continuation, single-item reads);
 * variable-read responses decode to the requested size;
@@ -20,7 +20,7 @@ TPKT/COTP/S7 streams, and then checks:
 * optionally (python-snap7 installed) python-snap7's builders and parsers on the same
   bytes, reported separately.
 
-    lake build lean-s7-decode
+    lake build s7-lean-decode
     python integration/real_captures.py [--tshark] [--list]
 """
 
@@ -47,7 +47,7 @@ ORACLE = (
     / ".lake"
     / "build"
     / "bin"
-    / ("lean-s7-decode.exe" if sys.platform == "win32" else "lean-s7-decode")
+    / ("s7-lean-decode.exe" if sys.platform == "win32" else "s7-lean-decode")
 )
 WIRESHARK = (
     "https://wiki.wireshark.org/uploads/__moin_import__/attachments/SampleCaptures/"
@@ -831,7 +831,7 @@ def main() -> int:
     args = parser.parse_args()
     if not ORACLE.exists():
         print(
-            f"missing {ORACLE}; run `lake build lean-s7-decode` first", file=sys.stderr
+            f"missing {ORACLE}; run `lake build s7-lean-decode` first", file=sys.stderr
         )
         return 1
 
@@ -846,7 +846,7 @@ def main() -> int:
         )
         lean_results = [r for r in results if not r.check.startswith("python-snap7")]
         snap = [r for r in results if r.check.startswith("python-snap7")]
-        line = f"{name}: {len(items)} S7 PDUs, lean-s7 {sum(r.ok for r in lean_results)}/{len(lean_results)} checks ok"
+        line = f"{name}: {len(items)} S7 PDUs, s7-lean {sum(r.ok for r in lean_results)}/{len(lean_results)} checks ok"
         if snap:
             line += f"; python-snap7 {sum(r.ok for r in snap)}/{len(snap)} ok"
         if args.tshark:

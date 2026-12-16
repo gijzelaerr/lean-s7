@@ -9,7 +9,7 @@ open LeanS7 Std.Net
 
 private def usage : String :=
   String.intercalate "\n" [
-    "usage: lean-s7-cli --host HOST [--port N] [--rack N] [--slot N] [--timeout-ms N]",
+    "usage: s7-lean-cli --host HOST [--port N] [--rack N] [--slot N] [--timeout-ms N]",
     "                   [--allow-write] COMMAND",
     "",
     "--slot defaults to 2, the CPU slot of an S7-300/400; S7-1200 and S7-1500 CPUs are in slot 1.",
@@ -34,7 +34,7 @@ private def usage : String :=
     "TYPE: u8 i8 u16 i16 u32 i32 u64 i64 real lreal bit:N   (write: integer types only)",
     "BLOCKTYPE: ob db sdb fc sfc fb sfb",
     "",
-    "WARNING: lean-s7 is experimental and has not been validated against any physical",
+    "WARNING: s7-lean is experimental and has not been validated against any physical",
     "controller. Do not use it on operating equipment without independent review."]
 
 private structure Options where
@@ -311,7 +311,7 @@ def main (args : List String) : IO UInt32 := do
     if command.isEmpty then failWith usage
     if isMutating command && !options.allowWrite then
       failWith "this command can change controller state; repeat it with --allow-write"
-    IO.eprintln "lean-s7-cli: experimental; not validated against any physical controller."
+    IO.eprintln "s7-lean-cli: experimental; not validated against any physical controller."
     let connect : IO Client := Client.connect {
         endpoint := endpointOfString host
         port := UInt16.ofNat options.port

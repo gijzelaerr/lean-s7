@@ -1,34 +1,34 @@
-name = "lean-s7"
+name = "s7-lean"
 version = "0.5.0"
-defaultTargets = ["LeanS7", "lean-s7"]
+defaultTargets = ["LeanS7", "s7-lean"]
 
 [[lean_lib]]
 name = "LeanS7"
 
 [[lean_exe]]
-name = "lean-s7"
+name = "s7-lean"
 root = "Main"
 
 [[lean_exe]]
-name = "lean-s7-tests"
+name = "s7-lean-tests"
 root = "Tests"
 
 [[lean_exe]]
-name = "lean-s7-conformance"
+name = "s7-lean-conformance"
 root = "ConformanceMain"
 
 [[lean_exe]]
-name = "lean-s7-fuzz"
+name = "s7-lean-fuzz"
 root = "FuzzMain"
 
 [[lean_exe]]
-name = "lean-s7-axioms"
+name = "s7-lean-axioms"
 root = "AxiomAuditMain"
 
 [[lean_exe]]
-name = "lean-s7-cli"
+name = "s7-lean-cli"
 root = "CliMain"
 
 [[lean_exe]]
-name = "lean-s7-decode"
+name = "s7-lean-decode"
 root = "DecodeMain"

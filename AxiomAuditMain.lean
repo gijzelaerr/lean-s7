@@ -140,7 +140,8 @@ def explicitTheorems : List Name :=
    `LeanS7.IOPlan.writeChunksLoop_log, `LeanS7.IOPlan.writeChunksLoop_complete]
 
 /-- Documentation files whose backticked theorem names are checked. -/
-def docFiles : List String := ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md"]
+def docFiles : List String :=
+  ["README.md", "docs/COMPLETENESS.md", "docs/RELEASE.md", "docs/CLIENT.md", "docs/EVIDENCE.md"]
 
 /-- Namespaces tried, in order, when a doc cites a theorem relative to the project. -/
 def docNamespaces : List String :=

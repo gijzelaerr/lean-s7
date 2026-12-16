@@ -227,7 +227,7 @@ def run_resource_stress(root: Path, rounds: int = 1) -> None:
         worker.start()
         process = subprocess.Popen(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-resource-stress",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),

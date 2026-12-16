@@ -1,14 +1,14 @@
 # Plan: full coverage of python-snap7
 
 Status (2026-12-16): proposed. The owner decided the scope (decision 1). Nothing below
-is implemented yet. The baseline is lean-s7 d3ceda7 and python-snap7 e3b8911.
+is implemented yet. The baseline is s7-lean d3ceda7 and python-snap7 e3b8911.
 
 This plan follows s7commplus-lean's `docs/plans/coverage.md`, which took s7commplus-lean
 to full coverage of the Python s7commplus package. It widens the
 [completeness contract](../COMPLETENESS.md), whose scope leaves python-snap7 parity and
 a server out, to everything python-snap7 ships.
 
-## Where lean-s7 stands
+## Where s7-lean stands
 
 About 60% of the bar below, by judgement from a scan of the code, not a measurement;
 phase 1 makes the codec part measurable.
@@ -24,7 +24,7 @@ phase 1 makes the codec part measurable.
 
 python-snap7's CI already holds python-snap7 to the model in part: the `lean-conformance`
 job compares it with the conformance corpus, `tests/test_lean_properties.py` states
-lean-s7 theorems as Hypothesis properties, and the tag, LOGO!, partner and decoder
+s7-lean theorems as Hypothesis properties, and the tag, LOGO!, partner and decoder
 fuzzers in `integration/` compare it with the Lean decoders.
 
 ## What 100% means
@@ -54,7 +54,7 @@ stays outside this definition.
 | `connect_routed` (routing TSAPs, subnet) | None | Routing parameters in the COTP connection request, round trip, client option | 1 PR |
 | DATE, TOD, LTOD, DT, LDT, DTL, TIME, LTIME, S5TIME, CHAR, WCHAR and fixed strings (`util/getters.py`, `util/setters.py`) | Integers, REAL/LREAL, bits, STRING and WSTRING | `Value` codecs with round trips over the ranges python-snap7 accepts; value corpus | 2 PRs |
 | `read_tag`, `write_tag`, `read_tags` | `TagAddress` parses tags; the client does not use it | Client operations over `readMulti`/`writeMulti`, typed by the tag's datatype | 1 PR |
-| `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | lean-s7 has its own batch planner, not python-snap7's | Model the optimizer; prove merged blocks cover every item, packets fit the PDU and item limits, results map back one per item | 2 PRs |
+| `optimizer.py` (sort, merge, split, packetize, extract), used by `read_tags` and ha-s7 | s7-lean has its own batch planner, not python-snap7's | Model the optimizer; prove merged blocks cover every item, packets fit the PDU and item limits, results map back one per item | 2 PRs |
 | nodeS7 tag rendering | Parsing only | Round trip on the subset python-snap7 can render | 1 PR |
 | `util/db.py` layout specification (`parse_specification`, `DB`, `Row`) | `DbLayout` models STEP 7's layout, not python-snap7's specification text | Parse the specification into `DbLayout` declarations; fuzz against python-snap7 | 1 PR |
 | LOGO! writes | Reads only | Value packing for bit, byte, word and double-word writes | 1 PR |
@@ -68,7 +68,7 @@ stays outside this definition.
 
 | Gap | What to prove | Size |
 | --- | --- | --- |
-| No codec coverage check | Port s7commplus-lean's check to `lean-s7-axioms` and add `docs/COVERAGE.md`: every `decode*`, `encode*` and `parse*` appears in a theorem or is listed with a reason | 1 PR |
+| No codec coverage check | Port s7commplus-lean's check to `s7-lean-axioms` and add `docs/COVERAGE.md`: every `decode*`, `encode*` and `parse*` appears in a theorem or is listed with a reason | 1 PR |
 | Request encoders in no theorem (`encodeReadSzl`, `encodePlcStop`, `encodeSetClock`, `encodeStartUpload`, `encodeDeleteBlock`, `encodeSetPassword`, `encodeConnectionRequest` and about 23 more) | Each decodes back through the job decoder to its parameters, with its exact length | 2 to 3 PRs |
 | Typed SZL records | Field meaning, not only extent, where a public layout fixes it | 1 PR |
 
@@ -111,7 +111,7 @@ alone did not, so it is the default here.
 7. **Declare the boundary.** Every row of COMPLETENESS.md proved, or a named trust
    boundary with its evidence. That is the 100% point.
 
-About 34 PRs in lean-s7 and 2 in python-snap7.
+About 34 PRs in s7-lean and 2 in python-snap7.
 
 ## Decisions
 

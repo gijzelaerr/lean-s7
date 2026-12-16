@@ -1,8 +1,8 @@
-# lean-s7 repository guidance
+# s7-lean repository guidance
 
 ## Project
 
-lean-s7 is an independent, exploratory Lean 4 implementation of Siemens classic
+s7-lean is an independent, exploratory Lean 4 implementation of Siemens classic
 S7 communication over ISO-on-TCP. Its primary goals are to build practical
 experience with Lean and formal proofs, and to determine how an executable
 specification and machine-checked protocol properties can improve python-snap7
@@ -62,9 +62,9 @@ Run the complete local check before every commit:
 
 ```console
 lake clean
-lake build lean-s7 lean-s7-tests lean-s7-conformance lean-s7-fuzz lean-s7-axioms lean-s7-cli lean-s7-decode
-lake exe lean-s7-tests
-lake exe lean-s7-axioms
+lake build s7-lean s7-lean-tests s7-lean-conformance s7-lean-fuzz s7-lean-axioms s7-lean-cli s7-lean-decode
+lake exe s7-lean-tests
+lake exe s7-lean-axioms
 python -m pip install "python-snap7==3.0.0"
 python integration/run.py
 python integration/cli_smoke.py
@@ -89,10 +89,10 @@ python integration/native_client_chunks.py --library .lake/native-snap7/libsnap7
 ```
 
 For wire-format changes, the optional `python integration/real_captures.py` replays public real S7-300 captures
-(needs network once and `lake build lean-s7-decode`); all lean-s7 checks must stay green.
+(needs network once and `lake build s7-lean-decode`); all s7-lean checks must stay green.
 
 For decoder changes, the optional differential fuzzer `python integration/python_snap7_fuzz.py`
-(needs `lake build lean-s7-decode` and python-snap7 3.8.0) should keep reporting no accepted-but-different values.
+(needs `lake build s7-lean-decode` and python-snap7 3.8.0) should keep reporting no accepted-but-different values.
 
 For changes affecting the conformance corpus or wire formats, also run the optional
 `python integration/wireshark_corpus.py` (needs `tshark` 4.6.x) and review any baseline change.

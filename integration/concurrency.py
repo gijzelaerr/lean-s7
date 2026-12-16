@@ -146,7 +146,7 @@ def run_concurrency(
             thread.start()
             process = subprocess.Popen(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-concurrency",
                     "127.0.0.1",
                     str(listener.getsockname()[1]),

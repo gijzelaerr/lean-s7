@@ -1,4 +1,4 @@
-"""Exercise the lean-s7-cli binary against an in-process python-snap7 emulator.
+"""Exercise the s7-lean-cli binary against an in-process python-snap7 emulator.
 
 Localhost only. Checks the documented contract: reads work, typed values decode,
 every mutating command is refused without --allow-write (before any connection),
@@ -21,7 +21,7 @@ CLI = (
     / ".lake"
     / "build"
     / "bin"
-    / ("lean-s7-cli.exe" if sys.platform == "win32" else "lean-s7-cli")
+    / ("s7-lean-cli.exe" if sys.platform == "win32" else "s7-lean-cli")
 )
 
 
@@ -62,7 +62,7 @@ def expect(
 
 def main() -> int:
     if not CLI.exists():
-        print(f"missing {CLI}; run `lake build lean-s7-cli` first", file=sys.stderr)
+        print(f"missing {CLI}; run `lake build s7-lean-cli` first", file=sys.stderr)
         return 1
     database = bytearray(64)
     database[0:8] = bytes([0x12, 0x34, 0xFF, 0xFE, 0x40, 0x49, 0x0F, 0xDB])
