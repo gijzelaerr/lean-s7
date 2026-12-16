@@ -13,13 +13,13 @@ Every probe is classified as
                   (rejected cases);
 * ``limitation``  a corpus rejection that the dissector decodes silently. The
                   dissector is a display tool and does not enforce every rule
-                  that a strict client must; this is not a lean-s7 defect;
+                  that a strict client must; this is not a s7-lean defect;
 * ``fixture``     the dissector's service-specific payload parser (for example the
                   fixed SZL 0x0424 record layout) reports a malformed packet because
                   the corpus fixture carries a shorter, synthetic payload, while the
                   envelope fields still agree. A property of the fixture, not of
                   either decoder;
-* ``disagree``    fields differ for an accepted case. Needs triage: a lean-s7
+* ``disagree``    fields differ for an accepted case. Needs triage: a s7-lean
                   issue, a dissector issue, or a genuine ambiguity.
 
 The reviewed classification of every probe is stored in
@@ -76,7 +76,7 @@ FIELDS = [
 ]
 
 # Independent expectations for the request/response PDUs the client builds, from
-# the S7 function and USER_DATA group/subfunction numbering (not from lean-s7).
+# the S7 function and USER_DATA group/subfunction numbering (not from s7-lean).
 REQUEST_SHAPE: dict[str, dict[str, str]] = {
     "read_clock": {"rosctr": "7", "group": "7", "sub": "1"},
     "set_clock": {"rosctr": "7", "group": "7", "sub": "2"},
@@ -411,7 +411,7 @@ def find_tshark(requested: str | None) -> str:
 
 
 def dissect(tshark: str, probes: list[Probe]) -> list[Row]:
-    with tempfile.TemporaryDirectory(prefix="lean-s7-wireshark-") as directory:
+    with tempfile.TemporaryDirectory(prefix="s7-lean-wireshark-") as directory:
         path = Path(directory) / "corpus.pcap"
         path.write_bytes(capture([wrap(probe.pdu) for probe in probes]))
         command = [

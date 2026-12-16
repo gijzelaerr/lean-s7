@@ -2,7 +2,7 @@ name = "classic-consumer-smoke"
 defaultTargets = ["consumer-smoke"]
 
 [[require]]
-name = "lean-s7"
+name = "s7-lean"
 path = @REPOSITORY_PATH@
 
 [[lean_exe]]

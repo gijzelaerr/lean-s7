@@ -1,10 +1,10 @@
 # Command-line contract
 
-This is the contract of `lean-s7-cli` ([CliMain.lean](../CliMain.lean)), written down so
+This is the contract of `s7-lean-cli` ([CliMain.lean](../CliMain.lean)), written down so
 that the command-line tools of ports to other languages (`s7-cli` in s7-c, s7-go,
 s7-rust, s7-java, s7-dotnet and s7-node) take the same command lines and print the same
 results, and one harness can drive all of them against the python-snap7 emulator. It
-describes what `lean-s7-cli` does today; [cli_smoke.py](../integration/cli_smoke.py)
+describes what `s7-lean-cli` does today; [cli_smoke.py](../integration/cli_smoke.py)
 checks it. Where this page and `CliMain.lean` differ, the code is right and this page
 is the bug.
 
@@ -14,7 +14,7 @@ The codecs behind the commands are checked separately, through the oracle corpus
 ## Command line
 
 ```console
-lean-s7-cli --host HOST [--port N] [--rack N] [--slot N] [--timeout-ms N] [--allow-write] COMMAND...
+s7-lean-cli --host HOST [--port N] [--rack N] [--slot N] [--timeout-ms N] [--allow-write] COMMAND...
 ```
 
 | Option | Default | Meaning |
@@ -41,9 +41,9 @@ of the contract.
 - Exit status 0 means the command completed and the controller acknowledged it.
   Any failure (bad arguments, connection, protocol or controller error) prints a line
   starting with `error: ` on standard error and exits with 1. A port may print more
-  lines after it (lean-s7-cli prints a `hint:` about `--slot 1` when a connection to
+  lines after it (s7-lean-cli prints a `hint:` about `--slot 1` when a connection to
   slot 2 fails).
-- Standard error may carry other lines (lean-s7-cli prints a warning that it is
+- Standard error may carry other lines (s7-lean-cli prints a warning that it is
   experimental on every run that connects). A harness reads results only from standard
   output and the exit status, and looks at standard error only for the `error: ` line.
 - Hex output is lower case without separators. Hex input (`HEXBYTES`) accepts upper and
@@ -89,7 +89,7 @@ and no write.
 | `lreal` | 8 | IEEE 754 double, big-endian, in decimal |
 | `bit:N` | 1 | `true` or `false` for bit N (0-7) of the byte at START; another N is an error |
 
-Signed values are two's complement with a leading `-` when negative. lean-s7-cli prints
+Signed values are two's complement with a leading `-` when negative. s7-lean-cli prints
 `real` and `lreal` as Lean's `Float32.toString` and `Float.toString` do (`3.141593`,
 `0.000000`); a port may print another decimal form, so a harness compares them as
 numbers, to six significant digits, not as text.
@@ -117,7 +117,7 @@ family: TEXT
 name: TEXT
 ```
 
-`clock`, `blocks list` and `info` print Lean `repr` records in lean-s7-cli, for example
+`clock`, `blocks list` and `info` print Lean `repr` records in s7-lean-cli, for example
 `{ year := 2026, month := 9, day := 7, hour := 14, minute := 5, second := 59,
 millisecond := 0, weekday := 1 }`. That text is not part of the contract yet: a harness
 checks only the exit status and that standard output is not empty. The clock and

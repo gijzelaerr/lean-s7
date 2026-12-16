@@ -1,7 +1,7 @@
 import LeanS7.Client
 import LeanS7.Upload
 
-/-! Regression vectors from lean-s7's block uploads from a physical S7-300 on 2026-12-02
+/-! Regression vectors from s7-lean's block uploads from a physical S7-300 on 2026-12-02
 (`reports/real-s7-300-block-upload-2026-12-02.md`): a CPU 315-2 DP (6ES7 315-2AG10-0AB0,
 FW V2.0.8) at a negotiated PDU of 240 bytes. The strings are S7 PDUs as captured, without
 TPKT and COTP. The fragment replies keep only the captured header: the block bytes are

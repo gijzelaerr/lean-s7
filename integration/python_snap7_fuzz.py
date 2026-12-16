@@ -3,7 +3,7 @@
 
 Corpus PDUs and payloads are mutated deterministically (fixed seed: bit flips,
 byte replacement, truncation, insertion, deletion, trailing bytes). Each mutant is
-decoded by the Lean oracle (``lean-s7-decode``) and by python-snap7; the verdicts
+decoded by the Lean oracle (``s7-lean-decode``) and by python-snap7; the verdicts
 (accept/reject and the decoded payload) are compared and grouped:
 
 * ``both-reject`` / ``both-accept-equal``  agreement;
@@ -15,7 +15,7 @@ Disagreements are leads, not verdicts: python-snap7 is not the specification, an
 Lean's stricter rules are deliberate. Run ``--examples N`` to print shortest
 examples per group. Optional, local, not run in CI.
 
-    lake build lean-s7-decode
+    lake build s7-lean-decode
     python integration/python_snap7_fuzz.py [--seed 1] [--per-seed 150] [--examples 3]
 """
 
@@ -44,7 +44,7 @@ ORACLE = (
     / ".lake"
     / "build"
     / "bin"
-    / ("lean-s7-decode.exe" if sys.platform == "win32" else "lean-s7-decode")
+    / ("s7-lean-decode.exe" if sys.platform == "win32" else "s7-lean-decode")
 )
 INTERESTING = (
     0x00,
@@ -254,7 +254,7 @@ def main() -> int:
     args = parser.parse_args()
     if not ORACLE.exists():
         print(
-            f"missing {ORACLE}; run `lake build lean-s7-decode` first", file=sys.stderr
+            f"missing {ORACLE}; run `lake build s7-lean-decode` first", file=sys.stderr
         )
         return 1
 

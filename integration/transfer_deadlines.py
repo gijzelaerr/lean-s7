@@ -227,7 +227,7 @@ def run_transfer_deadlines(root: Path) -> None:
                 thread.start()
                 subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-transfer-deadline",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),

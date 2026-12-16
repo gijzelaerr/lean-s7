@@ -187,7 +187,7 @@ def _serve(listener: socket.socket, plan: str, errors: list[str]) -> None:
 
 
 def _case(plan: str) -> str | None:
-    executable = Path(__file__).resolve().parents[1] / ".lake/build/bin/lean-s7"
+    executable = Path(__file__).resolve().parents[1] / ".lake/build/bin/s7-lean"
     errors: list[str] = []
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

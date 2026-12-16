@@ -234,7 +234,7 @@ def _case(root: Path, pdu: int, operations: tuple[Operation, ...]) -> str | None
         try:
             outcome = subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-overlap-operations",
                     "127.0.0.1",
                     str(listener.getsockname()[1]),

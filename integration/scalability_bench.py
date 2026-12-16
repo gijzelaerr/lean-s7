@@ -129,7 +129,7 @@ def measure(root: Path, pdu: int, mode: str, size: int, rounds: int) -> dict:
         worker.start()
         process = subprocess.Popen(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "benchmark-scalability",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),

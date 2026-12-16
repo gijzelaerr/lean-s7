@@ -1098,4 +1098,4 @@ def main : IO Unit := do
   testS7MultiVectors
   testS7ManagementVectors
   testS7AdvancedVectors
-  IO.println "All lean-s7 tests passed."
+  IO.println "All s7-lean tests passed."

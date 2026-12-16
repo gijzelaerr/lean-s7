@@ -158,7 +158,7 @@ def run_queued_lifecycle(root: Path) -> None:
                     environment["LEAN_NUM_THREADS"] = worker_count
                 process = subprocess.Popen(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-queued-lifecycle",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),

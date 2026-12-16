@@ -217,7 +217,7 @@ def run_reconnect_faults(root: Path) -> None:
             try:
                 outcome = subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-reconnect-faults",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),

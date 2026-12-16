@@ -200,7 +200,7 @@ def generate(seed: int, count: int) -> list[dict]:
 def native(cases: list[dict]) -> list[list[dict]]:
     batch = [{"config": case["config"], "events": case["events"]} for case in cases]
     result = subprocess.run(
-        [str(ROOT / ".lake/build/bin/lean-s7-fuzz")],
+        [str(ROOT / ".lake/build/bin/s7-lean-fuzz")],
         input=canonical(batch) + "\n",
         capture_output=True,
         text=True,
@@ -310,7 +310,7 @@ def adapter_controls() -> None:
         invalid.append([dict(valid, events=[event])])
     lines = "".join(canonical(value) + "\n" for value in invalid)
     result = subprocess.run(
-        [str(ROOT / ".lake/build/bin/lean-s7-fuzz")],
+        [str(ROOT / ".lake/build/bin/s7-lean-fuzz")],
         input=lines,
         capture_output=True,
         text=True,

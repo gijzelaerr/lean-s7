@@ -39,7 +39,7 @@ def runDemo : IO Unit := do
       let cotp := COTP.encodeData { payload := s7 }
       match TPKT.encode { payload := cotp } with
       | .ok packet =>
-          IO.println "lean-s7: classic S7 protocol foundation"
+          IO.println "s7-lean: classic S7 protocol foundation"
           IO.println s!"encoded a {packet.size}-byte TPKT/COTP/S7 setup-communication request"
       | .error err => throw <| IO.userError s!"could not encode connection request: {repr err}"
 
@@ -77,7 +77,7 @@ def runIntegration (host portString : String) (testReconnect : Bool := false) : 
       client.disconnect
       unless !(← client.isConnected) do
         throw <| IO.userError "client remained connected after disconnect"
-      IO.println s!"lean-s7 reconnect integration passed against {host}:{portNat}"
+      IO.println s!"s7-lean reconnect integration passed against {host}:{portNat}"
       return
     let large := ByteArray.mk <| (Array.range 1200).map fun index => UInt8.ofNat (index * 37 + 11)
     client.dbWrite 1 512 large
@@ -173,8 +173,8 @@ def runIntegration (host portString : String) (testReconnect : Bool := false) : 
     client.dbWriteBit 1 2044 0 true
     unless (← client.dbReadUInt8 1 2044) == 0xa1 && (← client.dbReadBit 1 2044 7) do
       throw <| IO.userError "bit write did not preserve neighboring DB bits"
-    client.dbWriteString 1 2050 20 "lean-s7 café"
-    unless (← client.dbReadString 1 2050) == "lean-s7 café" do
+    client.dbWriteString 1 2050 20 "s7-lean café"
+    unless (← client.dbReadString 1 2050) == "s7-lean café" do
       throw <| IO.userError "S7 STRING DB access mismatch"
     client.dbWriteWString 1 2080 20 "PLC 🚀"
     unless (← client.dbReadWString 1 2080) == "PLC 🚀" do
@@ -322,7 +322,7 @@ def runIntegration (host portString : String) (testReconnect : Bool := false) : 
     catch _ => pure true
     unless rejected do
       throw <| IO.userError "explicitly disconnected client reconnected unexpectedly"
-    IO.println s!"lean-s7 integration passed against {host}:{portNat} (PDU {client.pduLength})"
+    IO.println s!"s7-lean integration passed against {host}:{portNat} (PDU {client.pduLength})"
   catch error =>
     try client.disconnect catch _ => pure ()
     throw error
@@ -349,7 +349,7 @@ def expectConnectFailure (host portString : String) (expected : Option String :=
       if let some expected := expected then
         unless (message.splitOn expected).length > 1 do
           throw <| IO.userError s!"unexpected connection failure: {message}"
-      IO.println s!"lean-s7 connection rejection passed against {host}:{portNat}"
+      IO.println s!"s7-lean connection rejection passed against {host}:{portNat}"
   | .ok client =>
       client.disconnect
       throw <| IO.userError "connection unexpectedly succeeded"
@@ -367,7 +367,7 @@ def runDownloadIntegration (host portString : String) : IO Unit := do
     let compact := ByteArray.mk (Array.replicate 34 0) ++ uint16BE (UInt16.ofNat mc7.size)
     client.downloadBlock .dataBlock 7 (compact ++ mc7)
     client.disconnect
-    IO.println s!"lean-s7 PLC-driven download integration passed against {host}:{portNat}"
+    IO.println s!"s7-lean PLC-driven download integration passed against {host}:{portNat}"
   catch error =>
     try client.disconnect catch _ => pure ()
     throw error
@@ -478,7 +478,7 @@ def runSegmentedIntegration (host portString : String) : IO Unit := do
     unless payload == bytes #[0xde, 0xad, 0xbe, 0xef] do
       throw <| IO.userError "segmented COTP response returned the wrong payload"
     client.disconnect
-    IO.println s!"lean-s7 segmented COTP integration passed against {host}:{portNat}"
+    IO.println s!"s7-lean segmented COTP integration passed against {host}:{portNat}"
   catch error =>
     try client.disconnect catch _ => pure ()
     throw error
@@ -803,4 +803,4 @@ def main (args : List String) : IO Unit := do
   | ["expect-connect-rejection", host, port, expected] =>
       expectConnectFailure host port (some expected)
   | [] => runDemo
-  | _ => throw <| IO.userError "usage: lean-s7 [integration <host-or-address> <port>]"
+  | _ => throw <| IO.userError "usage: s7-lean [integration <host-or-address> <port>]"

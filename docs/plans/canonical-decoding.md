@@ -247,7 +247,7 @@ the leniency.
   about every input. Any python-snap7 acceptance outside the canonical set is
   then a real divergence, not noise.
 - **It documents the deliberate leniencies.** Each `normalizeX` is a
-  machine-checked list of the bytes lean-s7 ignores. Today these are recorded
+  machine-checked list of the bytes s7-lean ignores. Today these are recorded
   only in tests such as `testTPKTIgnoresReservedInput`.
 
 ## Decoder classification (phase 0)
@@ -319,7 +319,7 @@ out to be strict; see phase 6 results.
 ## Repository integration
 
 - **Axiom audit.** Every new theorem is cited in the docs, and so is picked up by
-  `lake exe lean-s7-axioms`, or added to `explicitTheorems` in
+  `lake exe s7-lean-axioms`, or added to `explicitTheorems` in
   `AxiomAuditMain.lean`. Standard axioms only.
 - **Completeness matrix.** Add a "Canonical form" column to the decoder
   inventory in `docs/COMPLETENESS.md`, with each decoder's leniency stated.

@@ -118,4 +118,4 @@ def main (args : List String) : IO Unit := do
   | ["management"] =>
       ManagementPdus.validate
       IO.println (Json.pretty ManagementPdus.corpus 100)
-  | _ => throw <| IO.userError "usage: lean-s7-conformance [cotp|s7|operations|values|conversations|sessions|management]"
+  | _ => throw <| IO.userError "usage: s7-lean-conformance [cotp|s7|operations|values|conversations|sessions|management]"

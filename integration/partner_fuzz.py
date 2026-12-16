@@ -4,7 +4,7 @@
 BSEND data frames and acknowledgements built by python-snap7's own ``_build_partner_data_pdu``
 and ``_build_partner_ack`` are mutated deterministically (byte replacement, insertion,
 deletion, truncation and length-field changes) and read by the Lean oracle
-(``lean-s7-decode``, kinds ``partner`` and ``partnerack``) and by python-snap7's
+(``s7-lean-decode``, kinds ``partner`` and ``partnerack``) and by python-snap7's
 ``_parse_partner_data_pdu`` and ``_parse_partner_ack``:
 
 * ``both-reject`` / ``both-accept-equal``  agreement;
@@ -19,7 +19,7 @@ as ``lean-rejects (usend)``. The acknowledgement parser of python-snap7 accepts 
 anything and returns (-1, -1) for what is not a BSEND acknowledgement; only accepted
 acknowledgements with a known PDU reference are compared. Optional, local, not run in CI.
 
-    lake build lean-s7-decode
+    lake build s7-lean-decode
     python integration/partner_fuzz.py [--seed 1] [--per-seed 400] [--examples 3]
 """
 
@@ -35,7 +35,7 @@ from pathlib import Path
 from snap7.partner import Partner
 
 ROOT = Path(__file__).resolve().parent.parent
-DECODER = ROOT / ".lake" / "build" / "bin" / "lean-s7-decode"
+DECODER = ROOT / ".lake" / "build" / "bin" / "s7-lean-decode"
 
 
 class _Sequence:

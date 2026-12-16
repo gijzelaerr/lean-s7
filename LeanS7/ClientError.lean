@@ -16,7 +16,7 @@ inductive ClientErrorKind where
 
 private def plcRejectedCode : UInt32 := 0xffffffff
 
-/-- Classify both lean-s7 errors and native socket errors without inspecting
+/-- Classify both s7-lean errors and native socket errors without inspecting
     rendered error messages. -/
 def classifyClientError : IO.Error → ClientErrorKind
   | .invalidArgument .. => .invalidInput

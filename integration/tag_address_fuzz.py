@@ -3,7 +3,7 @@
 
 Valid PLC4X and nodeS7 addresses are mutated deterministically (character replacement,
 insertion, deletion, duplication, truncation, case and whitespace changes) and parsed by
-the Lean oracle (``lean-s7-decode``, kind ``tag``) and by ``snap7.tags.parse_tag``, in
+the Lean oracle (``s7-lean-decode``, kind ``tag``) and by ``snap7.tags.parse_tag``, in
 strict and in lenient mode. The dialect, area, DB number, offset, bit, datatype text,
 count and the PLC4X rendering of each accepted address are compared:
 
@@ -17,7 +17,7 @@ Everything but ``lean-rejects`` on non-ASCII input is a disagreement to explain.
 python-snap7 with gijzelaerr/python-snap7#1036 (unreleased after 3.8.0); point
 ``PYTHONPATH`` at a python-snap7 checkout to use one. Optional, local, not run in CI.
 
-    lake build lean-s7-decode
+    lake build s7-lean-decode
     python integration/tag_address_fuzz.py [--seed 1] [--per-seed 40] [--examples 3]
 """
 
@@ -34,7 +34,7 @@ from snap7.tags import NodeS7Tag, _render_plc4x, parse_tag
 from snap7.type import Area
 
 ROOT = Path(__file__).resolve().parent.parent
-DECODER = ROOT / ".lake" / "build" / "bin" / "lean-s7-decode"
+DECODER = ROOT / ".lake" / "build" / "bin" / "s7-lean-decode"
 
 SEEDS = [
     "DB1.DBX0.0:BOOL",

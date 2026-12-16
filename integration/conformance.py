@@ -10,7 +10,7 @@ do not hold. Each decoder seed is extended with every truncation (at most 24 for
 seeds), two one-byte extensions and 24 mutations drawn from a 64-bit linear
 congruential generator seeded with the SHA-256 of the case id, so the list does not
 depend on Python's ``random``. The request encoders are checked on a fixed grid of
-arguments. Every expected answer is the Lean oracle's (lean-s7-decode), never
+arguments. Every expected answer is the Lean oracle's (s7-lean-decode), never
 python-snap7's; this script needs only the Python standard library.
 
 usage:
@@ -43,7 +43,7 @@ ORACLE = (
     / ".lake"
     / "build"
     / "bin"
-    / ("lean-s7-decode.exe" if sys.platform == "win32" else "lean-s7-decode")
+    / ("s7-lean-decode.exe" if sys.platform == "win32" else "s7-lean-decode")
 )
 
 MUTATIONS_PER_SEED = 24
@@ -434,7 +434,7 @@ def dump(document: object) -> str:
 def build() -> str:
     """decode.json as the generator writes it."""
     if not ORACLE.exists():
-        raise SystemExit(f"{ORACLE} is missing: run `lake build lean-s7-decode` first")
+        raise SystemExit(f"{ORACLE} is missing: run `lake build s7-lean-decode` first")
     cases = inputs()
     answers = run_oracle([str(ORACLE)], [request for _, _, request in cases])
     by_kind: Counter[tuple[str, str]] = Counter()

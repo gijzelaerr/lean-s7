@@ -256,7 +256,7 @@ def run_userdata_assurance(root: Path) -> None:
             try:
                 outcome = subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-userdata-assurance",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),

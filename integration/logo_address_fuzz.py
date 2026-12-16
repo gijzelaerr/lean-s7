@@ -3,7 +3,7 @@
 
 Valid VM addresses are mutated deterministically (character replacement, insertion,
 deletion, duplication, truncation, case changes and inserted numbers) and parsed by the
-Lean oracle (``lean-s7-decode``, kind ``logo``) and by ``snap7.logo.parse_address``. For
+Lean oracle (``s7-lean-decode``, kind ``logo``) and by ``snap7.logo.parse_address``. For
 each accepted address, random bytes of the size it reads are decoded by both: by
 ``Logo.decodeVm`` and by python-snap7's own ``Logo.read()``, with ``read_area`` replaced
 by a function that returns those bytes and records the range it was asked for. The kind,
@@ -18,7 +18,7 @@ Any group but the first two is a disagreement to explain. Needs python-snap7 wit
 gijzelaerr/python-snap7#1038 (unreleased); point ``PYTHONPATH`` at a python-snap7
 checkout to use one. Optional, local, not run in CI.
 
-    lake build lean-s7-decode
+    lake build s7-lean-decode
     python integration/logo_address_fuzz.py [--seed 1] [--per-seed 300] [--examples 3]
 """
 
@@ -35,7 +35,7 @@ from snap7.logo import Logo, parse_address
 from snap7.type import WordLen
 
 ROOT = Path(__file__).resolve().parent.parent
-DECODER = ROOT / ".lake" / "build" / "bin" / "lean-s7-decode"
+DECODER = ROOT / ".lake" / "build" / "bin" / "s7-lean-decode"
 
 SEEDS = [
     "V0",

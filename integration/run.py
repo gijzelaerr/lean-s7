@@ -575,7 +575,7 @@ def run_handshake_rejections(root: Path) -> None:
             thread.start()
             subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "expect-connect-rejection",
                     "127.0.0.1",
                     str(listener.getsockname()[1]),
@@ -840,7 +840,7 @@ def run_service_rejections(root: Path) -> None:
             thread.start()
             subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-service-rejection",
                     "127.0.0.1",
                     str(listener.getsockname()[1]),
@@ -899,7 +899,7 @@ def run_reconnect_shrink(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-reconnect-shrink",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),
@@ -952,7 +952,7 @@ def run_reconnect_recovery(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-reconnect-recovery",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),
@@ -1058,7 +1058,7 @@ def run_download_integration(root: Path) -> None:
             thread.start()
             subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-download",
                     "127.0.0.1",
                     str(port),
@@ -1101,7 +1101,7 @@ def run_download_interruption(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-download-interruption",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),
@@ -1227,7 +1227,7 @@ def run_download_rejections(root: Path) -> None:
             thread.start()
             subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "integration-download-rejection",
                     "127.0.0.1",
                     str(listener.getsockname()[1]),
@@ -1280,7 +1280,7 @@ def run_userdata_interruption(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-userdata-interruption",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),
@@ -1330,7 +1330,7 @@ def run_reference_wrap(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-reference-wrap",
                 "127.0.0.1",
                 str(listener.getsockname()[1]),
@@ -1387,7 +1387,7 @@ def run_segmented_integration(root: Path) -> None:
         thread.start()
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-segmented",
                 "127.0.0.1",
                 str(port),
@@ -1564,7 +1564,7 @@ def run_transport_failures(root: Path) -> None:
             try:
                 subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-transport",
                         "127.0.0.1",
                         str(listener.getsockname()[1]),
@@ -1654,7 +1654,7 @@ def main() -> None:
     try:
         subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration",
                 "127.0.0.1",
                 str(port),
@@ -1683,7 +1683,7 @@ def main() -> None:
             thread.start()
             subprocess.run(
                 [
-                    str(root / ".lake/build/bin/lean-s7"),
+                    str(root / ".lake/build/bin/s7-lean"),
                     "expect-connect-failure",
                     "localhost",
                     str(stalled_port),
@@ -1701,7 +1701,7 @@ def main() -> None:
                 thread.start()
                 subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "expect-connect-failure",
                         "::1",
                         str(stalled_port),

@@ -29,7 +29,7 @@ CORPUS = ROOT / "conformance" / "v1"
 MANIFEST = CORPUS / "MANIFEST.json"
 DOCS = ("README.md", "VERSIONING.md")
 
-# File name -> argument to `lake exe lean-s7-conformance` (empty for TPKT), or the
+# File name -> argument to `lake exe s7-lean-conformance` (empty for TPKT), or the
 # whole command for a file that another generator writes.
 GENERATORS = {
     "tpkt.json": "",
@@ -75,7 +75,7 @@ def describe(name: str) -> dict[str, object]:
     document = json.loads(data)
     if document.get("schema_version") != 1:
         raise CorpusError(f"{name}: schema_version must be 1 in corpus v1")
-    generator = "lake exe lean-s7-conformance"
+    generator = "lake exe s7-lean-conformance"
     if GENERATORS[name].startswith("python "):
         generator = GENERATORS[name]
     elif GENERATORS[name]:
@@ -116,7 +116,7 @@ def check() -> None:
     expected = render(build_manifest())
     if MANIFEST.read_bytes().replace(b"\r\n", b"\n") != expected:
         raise CorpusError(
-            "MANIFEST.json is stale: corpus files, lean-s7 version or toolchain "
+            "MANIFEST.json is stale: corpus files, s7-lean version or toolchain "
             "changed. Review VERSIONING.md, bump CORPUS_VERSION if required, "
             "then run with --write."
         )

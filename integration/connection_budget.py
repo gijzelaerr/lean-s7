@@ -140,7 +140,7 @@ def run_connection_budget(root: Path) -> None:
             try:
                 outcome = subprocess.run(
                     [
-                        str(root / ".lake/build/bin/lean-s7"),
+                        str(root / ".lake/build/bin/s7-lean"),
                         "integration-connection-budget",
                         "localhost",
                         str(first_port),
@@ -190,7 +190,7 @@ def _run_pending_tcp_budget(root: Path) -> None:
         port = str(passive.getsockname()[1])
         outcome = subprocess.run(
             [
-                str(root / ".lake/build/bin/lean-s7"),
+                str(root / ".lake/build/bin/s7-lean"),
                 "integration-connection-budget",
                 "127.0.0.1",
                 port,

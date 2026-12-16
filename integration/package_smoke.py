@@ -27,7 +27,7 @@ def run(root: Path) -> None:
         .replace("@REPOSITORY_PATH@", json.dumps(str(root), ensure_ascii=False))
     )
     # The dependency is a local path: no clone, fetch, publication or PLC IO.
-    with tempfile.TemporaryDirectory(prefix="lean-s7-consumer-") as directory:
+    with tempfile.TemporaryDirectory(prefix="s7-lean-consumer-") as directory:
         consumer = Path(directory)
         (consumer / "lakefile.toml").write_text(config)
         shutil.copyfile(root / "lean-toolchain", consumer / "lean-toolchain")

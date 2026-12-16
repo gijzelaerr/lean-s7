@@ -1,11 +1,11 @@
 # Proof coverage
 
-What lean-s7 proves and what it does not, in a form CI checks. The
+What s7-lean proves and what it does not, in a form CI checks. The
 [completeness contract](COMPLETENESS.md) says which features the client offers and how far
 each is verified; this file tracks the proof gaps, so that they can only shrink. The
 [coverage plan](plans/coverage.md) orders the work.
 
-`lake exe lean-s7-axioms` prints the codec coverage and fails when:
+`lake exe s7-lean-axioms` prints the codec coverage and fails when:
 
 - a codec (a definition whose name starts with `decode`, `encode` or `parse`, outside the
   conformance-corpus generator `LeanS7.Conformance`) appears in the statement of no project
