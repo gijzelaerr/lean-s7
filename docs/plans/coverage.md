@@ -72,7 +72,7 @@ stays outside this definition.
 | --- | --- | --- |
 | No codec coverage check | Port s7commplus-lean's check to `s7-lean-axioms` and add `docs/COVERAGE.md`: every `decode*`, `encode*` and `parse*` appears in a theorem or is listed with a reason | 1 PR |
 | Request encoders in no theorem (`encodeReadSzl`, `encodePlcStop`, `encodeSetClock`, `encodeStartUpload`, `encodeDeleteBlock`, `encodeSetPassword`, `encodeConnectionRequest` and about 23 more) | Each decodes back through the job decoder to its parameters, with its exact length | done, except `encodePassword` |
-| Typed SZL records | Field meaning, not only extent, where a public layout fixes it | 1 PR |
+| Typed SZL records | Field meaning, not only extent, where a public layout fixes it | done: `LeanS7.SzlRecords` models python-snap7's five typed getters |
 
 ## Gaps: implementations
 
