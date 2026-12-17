@@ -17,7 +17,7 @@ The Lean answer is turned into the object python-snap7 returns (a ``date``, ``ti
   2262-04-11 23:47:16.854775807) or with a weekday outside 1..7, an LDT past that same end;
 * ``lean-rejects`` / ``python-rejects`` / ``different``  unexplained, and the exit status is 1.
 
-Optional, local, not run in CI.
+Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/value_fuzz.py [--seed 1] [--per-type 600] [--examples 3]

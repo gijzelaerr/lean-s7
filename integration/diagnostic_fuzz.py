@@ -15,7 +15,7 @@ replacement, insertion, deletion, truncation and header changes). The Lean oracl
 
 Event IDs and information bytes are compared as they are; python-snap7 turns the time stamp
 into a ``datetime`` (or ``None``), so the Lean time-stamp bytes are compared through the same
-conversion. Needs python-snap7 with gijzelaerr/python-snap7#1041. Optional, local, not run in CI.
+conversion. Needs python-snap7 with gijzelaerr/python-snap7#1041. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/diagnostic_fuzz.py [--seed 1] [--per-seed 400] [--examples 3]

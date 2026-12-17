@@ -16,7 +16,7 @@ start, DB 1 range, rendering and value are compared:
 
 Any group but the first two is a disagreement to explain. Needs python-snap7 with
 gijzelaerr/python-snap7#1038 (unreleased); point ``PYTHONPATH`` at a python-snap7
-checkout to use one. Optional, local, not run in CI.
+checkout to use one. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/logo_address_fuzz.py [--seed 1] [--per-seed 300] [--examples 3]

@@ -11,7 +11,7 @@ Two kinds of input go to the Lean oracle (``s7-lean-decode``) and to python-snap
   counts, data and PDU lengths, through a fake transport that records the S7 PDU; the PDU or
   the refusal must be the same.
 
-Optional, local, not run in CI.
+Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/ppi_exchange_fuzz.py [--seed 1] [--count 3000] [--examples 3]

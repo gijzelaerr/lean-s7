@@ -5,7 +5,7 @@ python-snap7 side (running the newer fuzz kinds in python-snap7's CI) is open. E
 python-snap7 module has a Lean model fuzzed against it, 175 of 177 codecs are stated in a
 theorem (the two left are listed in [COVERAGE.md](../COVERAGE.md) with reasons), every client
 loop is total with its order and bound theorems, the port corpus holds every oracle kind
-(corpus 1.4.0), and TLA+ models cover replay, the async request path, transfers and BSEND
+(corpus 1.5.0), and TLA+ models cover replay, the async request path, transfers and BSEND
 receive. "Where s7-lean stands" below keeps the starting estimate; "The boundary" at the end
 names what is not proved. The baseline was s7-lean d3ceda7 and python-snap7 e3b8911.
 
@@ -151,5 +151,8 @@ Phase 7: what is proved, and what is not and stands on named evidence instead.
 | Concurrency and faults | TLA+ models checked by TLC in CI ([tla/](../../tla/README.md)) | The models are abstractions, not refinements of the code; their counterexamples are replayed against python-snap7 once, not trace-validated |
 | Controllers | | Hardware gate H1: one CPU 315-2 DP and the lab's captures; no claim beyond them |
 
-Open items: python-snap7 running the newer fuzz kinds and corpus 1.4.0 in its CI (phase 4),
-and the four python-snap7 behaviours the TLA+ models found (tla/README.md), none filed yet.
+Open items: python-snap7 running every fuzzer and corpus 1.5.0 in its CI (phase 4). This
+repository runs every fuzzer against a pinned python-snap7 in CI and against python-snap7
+master every night (`integration/fuzz_all.py`, `.github/workflows/fuzz.yml`). The four
+python-snap7 behaviours the TLA+ models found are fixed in gijzelaerr/python-snap7#1044 to
+#1047, and the five server bugs the server model found in #1049.

@@ -4,7 +4,7 @@ For random routing targets (S7 subnet IDs, MPI/PROFIBUS and IPv4 addresses, conn
 racks and slots, local TSAPs and TPDU sizes), the Lean encoder (``s7-lean-decode``, ``enc
 routedcr``) and python-snap7's ``ISOTCPConnection._build_cotp_cr`` must send the same bytes,
 and the Lean decoder (``routedtsap``) must read python-snap7's called TSAP back as the target.
-Needs python-snap7 with the routing fix (TSAP layout of libnodave). Optional, local, not run in CI.
+Needs python-snap7 with the routing fix (TSAP layout of libnodave). Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/routing_fuzz.py [--seed 1] [--cases 2000]

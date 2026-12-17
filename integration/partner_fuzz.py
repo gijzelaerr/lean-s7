@@ -17,7 +17,7 @@ deletion, truncation and length-field changes) and read by the Lean oracle
 ``python-rejects`` and ``accept-different`` are disagreements to explain. A frame python-snap7
 reads as the other kind (USEND for ``partner``, BSEND for ``usend``) counts as a rejection. The acknowledgement parser of python-snap7 accepts almost
 anything and returns (-1, -1) for what is not a BSEND acknowledgement; only accepted
-acknowledgements with a known PDU reference are compared. Optional, local, not run in CI.
+acknowledgements with a known PDU reference are compared. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/partner_fuzz.py [--seed 1] [--per-seed 400] [--examples 3]

@@ -14,7 +14,7 @@ Three kinds of input go to the Lean oracle (``s7-lean-decode``) and to python-sn
 
 Each input ends as ``both-reject``, ``both-accept-equal``, ``lean-rejects``,
 ``python-rejects`` or ``accept-different``; only the last three are disagreements.
-Optional, local, not run in CI.
+Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/ppi_fuzz.py [--seed 1] [--per-seed 400] [--examples 3]
