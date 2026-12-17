@@ -1,9 +1,13 @@
 # Plan: full coverage of python-snap7
 
-Status (2026-12-16): the owner decided the scope (decision 1). Phase 1 is done: the axiom
-audit's codec coverage check and [COVERAGE.md](../COVERAGE.md). Phase 2's request encoders
-are done (`RequestEncoderAssurance`, 24 of 25; the session-password encoder stays listed):
-106 of 110 codecs are stated in a theorem. The baseline is s7-lean d3ceda7 and python-snap7 e3b8911.
+Status (2026-12-16, end of day): phases 1 to 3 and 5 to 7 are done in s7-lean; phase 4's
+python-snap7 side (running the newer fuzz kinds in python-snap7's CI) is open. Every
+python-snap7 module has a Lean model fuzzed against it, 175 of 177 codecs are stated in a
+theorem (the two left are listed in [COVERAGE.md](../COVERAGE.md) with reasons), every client
+loop is total with its order and bound theorems, the port corpus holds every oracle kind
+(corpus 1.4.0), and TLA+ models cover replay, the async request path, transfers and BSEND
+receive. "Where s7-lean stands" below keeps the starting estimate; "The boundary" at the end
+names what is not proved. The baseline was s7-lean d3ceda7 and python-snap7 e3b8911.
 
 This plan follows s7commplus-lean's `docs/plans/coverage.md`, which took s7commplus-lean
 to full coverage of the Python s7commplus package. It widens the
@@ -133,3 +137,19 @@ About 34 PRs in s7-lean and 2 in python-snap7.
 3. **TLA+.** Proposed: models in `tla/` of this repository, TLC in CI, trace validation
    from python-snap7's tests.
 4. **This plan in the repository.** Yes, this file.
+
+## The boundary
+
+Phase 7: what is proved, and what is not and stands on named evidence instead.
+
+| Part | State | Not proved, and the evidence instead |
+| --- | --- | --- |
+| Surface | Every python-snap7 module has a Lean model: client operations, values, tags, optimizer, DB specification, LOGO!, partner, PPI, discovery, server, SZL records | Serial ports and raw sockets (PPI, PN-DCP) are IO, outside the model |
+| Proof: codecs | 175 of 177 `decode*`/`encode*`/`parse*` codecs stated in a theorem; only `propext`, `Classical.choice` and `Quot.sound` | `encodePassword` (its XOR loops; known-answer tests) and `parseDialect` (dialect dispatch; the tag fuzzer), as COVERAGE.md lists |
+| Proof: python-snap7 parity | Every model is fuzzed against python-snap7 (or pnio-dcp) with accept-different 0 or every difference explained in COMPLETENESS.md | Fuzzing is evidence, not proof; the fuzzers run locally, not in python-snap7's CI (phase 4) |
+| Implementation: Lean client | The chunk, batching, retry and fragment loops are total, monad-generic and proved on a recording monad (`IOPlan`, `BatchLoopAssurance`) | The exchange inside each loop (encoding, sockets, timeouts), connect and setup, and that IO behaves like the recording model; covered by the emulator runs (`integration/run.py`) and the CPU 315-2 DP reports |
+| Concurrency and faults | TLA+ models checked by TLC in CI ([tla/](../../tla/README.md)) | The models are abstractions, not refinements of the code; their counterexamples are replayed against python-snap7 once, not trace-validated |
+| Controllers | | Hardware gate H1: one CPU 315-2 DP and the lab's captures; no claim beyond them |
+
+Open items: python-snap7 running the newer fuzz kinds and corpus 1.4.0 in its CI (phase 4),
+and the four python-snap7 behaviours the TLA+ models found (tla/README.md), none filed yet.
