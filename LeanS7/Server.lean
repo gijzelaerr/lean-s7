@@ -35,11 +35,14 @@ registered DBs, the SZL lists python-snap7 fixes (0x0000, 0x0011, 0x001C, 0x0131
 password requests. Proved: every USER_DATA job is answered with a well-framed USER_DATA reply
 (`handleUserData_reply`) and changes no state (`handle_userData_state`); the SZL record lists
 are as long as their headers say (`szlData_records`); block info is 78 bytes
-(`blockInfo_length`); a DB list has four bytes for each registered DB (`listOfType_db`); and the
-server refuses to have its own clock reading set back from 2000 on (`clockValid_clockBytes`).
+(`blockInfo_length`); a DB list has four bytes for each registered DB (`listOfType_db`); and
+setting the clock accepts the century 0x20 the server reads it with wherever it accepts 0x19
+(`clockValid_century`). An error reply names the job's group, subfunction and sequence and
+carries the error code in the parameter error field (gijzelaerr/python-snap7#1049).
 
-PLC control sets the CPU to RUN for every job but compress and copy RAM to ROM, a delete-block
-job included (`controlStarts_delete`); PLC stop sets STOP. Upload sends the DB behind a 36-byte
+PLC control sets the CPU to RUN for every job but compress, copy RAM to ROM and delete block
+(`controlStarts_delete`); PLC stop sets STOP. Block numbers and download sizes are ASCII digits
+only (`asciiInt`). Upload sends the DB behind a 36-byte
 compact header in fragments of at most 462 bytes, never past the block (`upload_offset`).
 Download is driven by the server: it asks for each fragment with a job of its own and checks
 the client's ACK_DATA. Proved: while a download runs every other job is refused and changes
@@ -295,11 +298,12 @@ def daysInMonth (y m : Nat) : Nat :=
   if m = 2 then (if leapYear y then 29 else 28)
   else if m = 4 ∨ m = 6 ∨ m = 9 ∨ m = 11 then 30 else 31
 
-/-- Whether `_handle_set_clock` accepts these ten bytes: the 0x00 0x19 prefix, BCD digits, a
-weekday 1 to 7 and a date and time `datetime` accepts (years 90 to 99 are 1990 to 1999). -/
+/-- Whether `_handle_set_clock` accepts these ten bytes: 0x00 and the century 0x19 or 0x20, BCD
+digits, a weekday 1 to 7 and a date and time `datetime` accepts (years 90 to 99 are 1990 to 1999;
+the century byte does not change the year). -/
 def clockValid : List UInt8 → Bool
   | [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9] =>
-    decide (b0 = 0 ∧ b1 = 0x19 ∧ b9.toNat / 16 ≤ 9 ∧ 1 ≤ b9.toNat % 16 ∧ b9.toNat % 16 ≤ 7) &&
+    decide (b0 = 0 ∧ (b1 = 0x19 ∨ b1 = 0x20) ∧ b9.toNat / 16 ≤ 9 ∧ 1 ≤ b9.toNat % 16 ∧ b9.toNat % 16 ≤ 7) &&
     match fromBcd b8, fromBcd b2, fromBcd b3, fromBcd b4, fromBcd b5, fromBcd b6, fromBcd b7 with
     | some _, some y, some mo, some d, some h, some mi, some s =>
       let year := if y < 90 then 2000 + y else 1900 + y
@@ -323,6 +327,12 @@ def pyDigits : List UInt8 → Option Nat
         else if b = 0x5F ∧ afterDigit then go rest acc false
         else none
     go bs 0 false
+
+/-- `_ascii_decimal`: a block number or size of ASCII digits only, `none` otherwise. -/
+def asciiInt (raw : List UInt8) : Option Int :=
+  if raw ≠ [] ∧ raw.all isDigit then
+    some (raw.foldl (fun acc b => acc * 10 + (b.toNat - 0x30)) 0 : Nat)
+  else none
 
 /-- `int(raw.decode("ascii"))`: `none` where Python raises. -/
 def pyInt (raw : List UInt8) : Option Int :=
@@ -368,12 +378,13 @@ def szlData (cpu : UInt8) (id : Nat) : Option (List UInt8) :=
     some [0x00, 0x00, 0x00, 0x11, 0x00, 0x1C, 0x01, 0x31, 0x02, 0x32, 0x04, 0x24]
   else none
 
-/-- `_build_userdata_error_response`: always group 4, subfunction 1, sequence 0, and only the high
-byte of the error code as the return code. -/
-def userDataError (sequence : Nat) (code : Nat) : List UInt8 :=
+/-- `_build_userdata_error_response`: the request's group, subfunction and sequence (0 where its
+parameters cannot be read), the error code in the parameter error field and return code 0x0A
+with no data. -/
+def userDataError (sequence : Nat) (group sub seq : UInt8) (code : Nat) : List UInt8 :=
   [0x32, 0x07, 0x00, 0x00] ++ be16 sequence ++ be16 12 ++ be16 4 ++
-    [0x00, 0x01, 0x12, 0x08, 0x12, 0x84, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00] ++
-    [UInt8.ofNat (code / 256), 0, 0, 0]
+    [0x00, 0x01, 0x12, 0x08, 0x12, 0x80 ||| group, sub, seq, 0x00, 0x00] ++ be16 code ++
+    [0x0A, 0x00, 0x00, 0x00]
 
 /-- `_build_userdata_success_response`; a data section longer than 65535 bytes makes `struct.pack`
 raise, which `_handle_userdata` answers with error 0x8000. -/
@@ -382,7 +393,7 @@ def userDataReply (sequence : Nat) (group sub seq : UInt8) (data : Option (List 
     | none => some [0x0A, 0x00, 0x00, 0x00]
     | some d => if d.length + 4 > 65535 then none else some ([0xFF, 0x09] ++ be16 d.length ++ d)
   match part with
-  | none => userDataError sequence 0x8000
+  | none => userDataError sequence group sub seq 0x8000
   | some s =>
     [0x32, 0x07, 0x00, 0x00] ++ be16 sequence ++ be16 12 ++ be16 s.length ++
       [0x00, 0x01, 0x12, 0x08, 0x12, 0x80 ||| group, sub, seq, 0x00, 0x00, 0x00, 0x00] ++ s
@@ -420,11 +431,11 @@ def listOfType (m : Memory) (raw : List UInt8) : Option (List UInt8) :=
   if dbs.any (· > 65535) then none else some (dbs.flatMap fun n => be16 n ++ [0, 0])
 
 /-- The block type and number `_handle_get_block_info` reads from its request data: the
-`0x30 TYPE NNNNN A` form, with `int()` on the number (1 where it raises), or `TYPE NUMBER16`. -/
+`0x30 TYPE NNNNN A` form, with ASCII digits for the number (1 otherwise), or `TYPE NUMBER16`. -/
 def blockInfoTarget (raw : List UInt8) : UInt8 × Int :=
   match raw with
     | 0x30 :: t :: rest =>
-      if raw.length ≥ 8 then (t, (pyInt (rest.take 5)).getD 1)
+      if raw.length ≥ 8 then (t, (asciiInt (rest.take 5)).getD 1)
       else match raw with
         | t :: h :: l :: _ => (t, val16 h l)
         | _ => (0x41, 1)
@@ -483,8 +494,8 @@ def handleUserData (now : Clock) (cpu : UInt8) (m : Memory) (r : Request) : List
   | _ :: _ :: _ :: _ :: _ :: tg :: sub :: seq :: _ =>
     match userDataAnswer now cpu m (tg &&& 0x0F) sub r.data with
     | .ok d => userDataReply r.sequence (tg &&& 0x0F) sub seq d
-    | .error code => userDataError r.sequence code
-  | _ => userDataError r.sequence 0x8104
+    | .error code => userDataError r.sequence (tg &&& 0x0F) sub seq code
+  | _ => userDataError r.sequence 0 0 0 0x8104
 
 /-! ## PLC control, upload and download -/
 
@@ -493,10 +504,11 @@ def occurs (needle hay : List UInt8) : Bool :=
   (List.range (hay.length + 1)).any fun i => needle.isPrefixOf (hay.drop i)
 
 /-- Whether a PLC control job (`_parse_request_parameters` then `_handle_plc_control`) starts
-the CPU: every one does except copy RAM to ROM (`_MODU`) and compress (`_GARB`), including a
-delete-block job (`_DELE`). -/
+the CPU: every one does except copy RAM to ROM (`_MODU`), compress (`_GARB`) and delete block
+(`_DELE`). -/
 def controlStarts (params : List UInt8) : Bool :=
-  occurs (ascii "P_PROGRAM") params || !(occurs (ascii "_MODU") params || occurs (ascii "_GARB") params)
+  occurs (ascii "P_PROGRAM") params ||
+    !(occurs (ascii "_MODU") params || occurs (ascii "_GARB") params || occurs (ascii "_DELE") params)
 
 /-- `f"{n:05d}"` for a natural number. -/
 def digits5 (n : Nat) : List UInt8 :=
@@ -537,7 +549,7 @@ structure State where
 def startUpload (s : State) (sequence : Nat) (p : List UInt8) : List UInt8 × State :=
   if !(p.length = 18 ∧ p.getD 0 0 = 0x1D ∧ p.getD 8 0 = 9 ∧ p.getD 9 0 = 0x5F ∧ p.getD 10 0 = 0x30 ∧
       p.getD 17 0 = 0x41) then (errorReply sequence 0x8104, s) else
-  match pyInt ((p.drop 12).take 5) with
+  match asciiInt ((p.drop 12).take 5) with
   | none => (errorReply sequence 0x8104, s)
   | some num =>
     if p.getD 11 0 ≠ 0x41 ∨ num < 0 then (errorReply sequence 0xD209, s) else
@@ -586,7 +598,7 @@ def endUpload (s : State) (sequence : Nat) (p : List UInt8) : List UInt8 × Stat
 def requestDownload (s : State) (sequence : Nat) (p dataSec : List UInt8) : List UInt8 × State :=
   if !(p.length = 32 ∧ p.take 8 = [0x1A, 0, 1, 0, 0, 0, 0, 0] ∧ (p.drop 8).take 3 = [0x09, 0x5F, 0x30] ∧
       (p.drop 17).take 3 = [0x50, 0x0D, 0x31] ∧ dataSec = []) then (errorReply sequence 0x8104, s) else
-  match pyInt ((p.drop 12).take 5), pyInt ((p.drop 20).take 6), pyInt ((p.drop 26).take 6) with
+  match asciiInt ((p.drop 12).take 5), asciiInt ((p.drop 20).take 6), asciiInt ((p.drop 26).take 6) with
   | some num, some declared, some mc7 =>
     if p.getD 11 0 ≠ 0x41 ∨ num < 0 then (errorReply sequence 0x8104, s) else
     match lookup s.mem 0x84 num.toNat with
@@ -859,9 +871,10 @@ def IsUserDataReply (sequence : Nat) (b : List UInt8) : Prop :=
   ∃ params data : List UInt8, params.length = 12 ∧ 4 ≤ data.length ∧ data.length ≤ 65535 ∧
     b = [0x32, 0x07, 0x00, 0x00] ++ be16 sequence ++ be16 params.length ++ be16 data.length ++ params ++ data
 
-theorem userDataError_reply (sequence code : Nat) : IsUserDataReply sequence (userDataError sequence code) :=
-  ⟨[0x00, 0x01, 0x12, 0x08, 0x12, 0x84, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00], [UInt8.ofNat (code / 256), 0, 0, 0],
-    rfl, by simp, by simp, by simp [userDataError]⟩
+theorem userDataError_reply (sequence : Nat) (group sub seq : UInt8) (code : Nat) :
+    IsUserDataReply sequence (userDataError sequence group sub seq code) :=
+  ⟨[0x00, 0x01, 0x12, 0x08, 0x12, 0x80 ||| group, sub, seq, 0x00, 0x00] ++ be16 code, [0x0A, 0, 0, 0],
+    by simp [be16], by simp, by simp, by simp [userDataError, be16]⟩
 
 theorem userDataReply_reply (sequence : Nat) (group sub seq : UInt8) (data : Option (List UInt8)) :
     IsUserDataReply sequence (userDataReply sequence group sub seq data) := by
@@ -871,7 +884,7 @@ theorem userDataReply_reply (sequence : Nat) (group sub seq : UInt8) (data : Opt
       [0x0A, 0x00, 0x00, 0x00], rfl, by simp, by simp, by simp⟩
   | some d =>
     by_cases h : d.length + 4 > 65535
-    · simp only [h, ↓reduceIte]; exact userDataError_reply _ _
+    · simp only [h, ↓reduceIte]; exact userDataError_reply _ _ _ _ _
     · simp only [h, ↓reduceIte]
       exact ⟨[0x00, 0x01, 0x12, 0x08, 0x12, 0x80 ||| group, sub, seq, 0x00, 0x00, 0x00, 0x00],
         [0xFF, 0x09] ++ be16 d.length ++ d, rfl, by simp [be16], by simp [be16]; omega, by simp⟩
@@ -883,8 +896,8 @@ theorem handleUserData_reply (now : Clock) (cpu : UInt8) (m : Memory) (r : Reque
   split
   · split
     · exact userDataReply_reply _ _ _ _ _
-    · exact userDataError_reply _ _
-  · exact userDataError_reply _ _
+    · exact userDataError_reply _ _ _ _ _
+  · exact userDataError_reply _ _ _ _ _
 
 /-- A USER_DATA job changes neither the CPU state nor any area. -/
 theorem parseRequest_type (pdu : List UInt8) (r : Request) (h : parseRequest pdu = some r) :
@@ -910,11 +923,11 @@ theorem handle_userData_state (now : Clock) (s : State) (pdu : List UInt8) (r : 
   simp only [h3, ↓reduceIte, h, ht]
   split <;> rfl
 
-/-- The server reads its clock with century 0x20 from 2000 on, and refuses that same reading
-when a client sets it: `_handle_set_clock` accepts only the 0x00 0x19 prefix. -/
-theorem clockValid_clockBytes (now : Clock) (h : 2000 ≤ now.year) : clockValid (clockBytes now) = false := by
-  have : ¬ now.year < 2000 := by omega
-  simp [clockBytes, clockValid, this]
+/-- The century byte does not decide whether a clock is set: the 0x20 the server reads its clock
+with from 2000 on is accepted wherever 0x19 is. -/
+theorem clockValid_century (b2 b3 b4 b5 b6 b7 b8 b9 : UInt8) :
+    clockValid [0, 0x20, b2, b3, b4, b5, b6, b7, b8, b9] = clockValid [0, 0x19, b2, b3, b4, b5, b6, b7, b8, b9] := by
+  simp [clockValid]
 
 theorem place_length (data w : List UInt8) (offset : Nat) (h : offset + w.length ≤ data.length) :
     (place data offset w).length = data.length := by
@@ -980,8 +993,8 @@ theorem listOfType_db (m : Memory) (raw d : List UInt8) (h : listOfType m raw = 
 
 /-! ## Control, upload and download proofs -/
 
-/-- A delete-block job starts the CPU (and deletes nothing). -/
-theorem controlStarts_delete : controlStarts ([0x28, 0, 0, 0, 0, 0, 0, 0xFD, 0, 0] ++ ascii "_DELE") = true := by
+/-- A delete-block job leaves the CPU state as it is (and deletes nothing). -/
+theorem controlStarts_delete : controlStarts ([0x28, 0, 0, 0, 0, 0, 0, 0xFD, 0, 0] ++ ascii "_DELE") = false := by
   decide
 
 /-- While a download is in progress, every job but the client's ACK_DATA is refused with 0x8104

@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "corpus": "lean-s7-conformance",
-  "corpus_version": "1.4.0",
+  "corpus_version": "1.5.0",
   "lean_s7_version": "0.5.0",
   "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
   "files": [
@@ -25,8 +25,8 @@
       "name": "decode.json",
       "protocol": "classic S7 decoder and encoder oracle",
       "schema_version": 1,
-      "bytes": 4428417,
-      "sha256": "5e3289fb28482e57c19c174f03301d520dedfdd4c1a300d7b4ec9de39138ccb5",
+      "bytes": 4427913,
+      "sha256": "ff4f61943fb6b3f9604046cf3b8b3c3f782b68cf100b6b6682a8b21d4684af49",
       "generator": "python integration/conformance.py generate"
     },
     {

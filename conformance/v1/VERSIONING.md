@@ -101,6 +101,17 @@ PyPI or npm data package is optional and not provided.
   at FW V4.0 refuses clock and block services under a function group other than the
   request's ([report](../../reports/real-s7-1200-v4.0-2026-12-01.md)).
 
+- **1.5.0 — server emulator fixes.** gijzelaerr/python-snap7#1049 fixed five bugs that the
+  server model had copied, and the model now follows the fix. 37 `decode.json` cases of the
+  kinds `serverjob` and `serversession` keep their ids and stay accepted, but their expected
+  replies changed: a USER_DATA error reply now names the request's group, subfunction and
+  sequence, carries the error code in the parameter error field and answers with return
+  code 0x0A; setting the clock with century 0x20 is acknowledged; a delete-block job leaves
+  the CPU state as it is; and block numbers and download sizes must be ASCII digits. Like
+  1.1.0, this is released as a minor version: the old replies were emulator bugs, not a
+  contract a consumer could correctly depend on, and the only consumers of these two kinds
+  are this repository's and python-snap7's own checks. No other file changed.
+
 ## Additions
 
 - **1.3.0 — uniform oracle cases.** New file `decode.json`: 4826 cases of 34 kinds in
