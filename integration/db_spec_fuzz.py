@@ -13,8 +13,8 @@ offset to compare and is counted apart.
 * ``different``      anything else, to be explained (python-snap7 reads an index through a
   float, so one of 16 or more digits may land elsewhere: counted as ``float-rounding``).
 
-ASCII text only: the Lean model does not cover non-ASCII blanks and digits. Optional, local,
-not run in CI.
+ASCII text only: the Lean model does not cover non-ASCII blanks and digits. Optional locally,
+run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/db_spec_fuzz.py [--seed 1] [--count 2000] [--examples 3]

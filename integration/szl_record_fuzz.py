@@ -7,7 +7,7 @@ records), are built for SZL 0x001C, 0x0011 (S7-1200/1500 indexed records and S7-
 deletion, truncation and header changes). The Lean oracle (``s7-lean-decode``, kind
 ``szlrecord``) and python-snap7's ``parse_cpu_info_szl``, ``parse_cpu_state_szl``,
 ``parse_cp_info_szl``, ``parse_order_code_szl`` and ``parse_protection_szl`` read each payload
-with every getter; the line must be equal. Optional, local, not run in CI.
+with every getter; the line must be equal. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/szl_record_fuzz.py [--seed 1] [--per-seed 300] [--examples 3]

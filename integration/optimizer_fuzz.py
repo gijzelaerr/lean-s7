@@ -6,7 +6,7 @@ overlap, touch, nest and leave gaps) are planned by the Lean model (``s7-lean-de
 random ``max_gap``, ``max_block_size``, PDU sizes and item limits. The two plans must be
 identical: the same packets, holding the same blocks, with the same items in each.
 ``extract_results`` is checked too: each item's bytes, cut from a block filled with its own
-offsets, must be the item's own range. Optional, local, not run in CI.
+offsets, must be the item's own range. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/optimizer_fuzz.py [--seed 1] [--cases 3000] [--examples 3]

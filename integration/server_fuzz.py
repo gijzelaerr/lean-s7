@@ -11,7 +11,7 @@ or by hand, some mutated (byte replacement, insertion, deletion, truncation). Ea
 goes to one ``Server`` a turn at a time, as ``_handle_client`` runs it, with ``datetime.now()``
 fixed to the clock reading, and to the Lean oracle (``s7-lean-decode``, kind ``serverjob``);
 the frames sent at each turn and the CPU state and areas at the end must be the same.
-Optional, local, not run in CI.
+Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/server_fuzz.py [--seed 1] [--count 400] [--examples 3]

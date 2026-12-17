@@ -17,7 +17,7 @@ raises, which ends python-snap7's whole discovery, while Lean reads or refuses t
 ``different`` (both read a device, not the same one). pnio-dcp reads blocks only while more than
 six bytes of data are left, so it skips a final block that holds BlockInfo alone (an empty name, say);
 those are grouped apart. Every other ``different`` and a Lean device that pnio-dcp ignores are
-disagreements. Optional, local, not run in CI; needs ``pip install pnio-dcp``.
+disagreements. Run in CI by ``fuzz_all.py``; needs ``pip install pnio-dcp``.
 
     lake build s7-lean-decode
     python integration/discovery_fuzz.py [--seed 1] [--count 3000] [--examples 3]

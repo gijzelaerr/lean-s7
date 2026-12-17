@@ -1,0 +1,55 @@
+name: Fuzz python-snap7
+
+# Every night, run all differential fuzzers (integration/fuzz_all.py) against python-snap7's
+# master branch with new seeds, so a python-snap7 change that disagrees with the Lean model shows
+# up within a day. A failure names the fuzzer and the seed: `python integration/NAME.py --seed N`
+# with python-snap7 master on PYTHONPATH replays it.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "First seed (default: three new seeds from the run number)"
+        required: false
+      ref:
+        description: "python-snap7 ref to fuzz"
+        required: false
+        default: master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Differential fuzzers against python-snap7
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: s7-lean-decode
+          test: false
+          lint: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install python-snap7 (${{ inputs.ref || 'master' }}) and pnio-dcp
+        run: python -m pip install "python-snap7 @ git+https://github.com/gijzelaerr/python-snap7@${{ inputs.ref || 'master' }}" pnio-dcp
+      - name: Run every fuzzer with three seeds
+        env:
+          FIRST_SEED: ${{ inputs.seed || '' }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          first="${FIRST_SEED:-$((RUN_NUMBER * 3))}"
+          status=0
+          for seed in "$first" "$((first + 1))" "$((first + 2))"; do
+            python integration/fuzz_all.py --seed "$seed" || status=1
+          done
+          exit "$status"

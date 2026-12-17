@@ -128,8 +128,11 @@ python integration/native_client_chunks.py --library .lake/native-snap7/libsnap7
 For wire-format changes, the optional `python integration/real_captures.py` replays public real S7-300 captures
 (needs network once and `lake build s7-lean-decode`); all s7-lean checks must stay green.
 
-For decoder changes, the optional differential fuzzer `python integration/python_snap7_fuzz.py`
-(needs `lake build s7-lean-decode` and python-snap7 3.8.0) should keep reporting no accepted-but-different values.
+For changes to a model of python-snap7 behaviour, run every differential fuzzer with
+`PYTHONPATH=<python-snap7 master checkout> python integration/fuzz_all.py --seed N` (needs
+`lake build s7-lean-decode` and `pip install pnio-dcp`); each must keep reporting no unexplained
+disagreement. CI runs it with seed 1 against the python-snap7 commit `ci.yml` pins, and `.github/workflows/fuzz.yml` runs three new seeds every
+night against python-snap7 master.
 
 For changes affecting the conformance corpus or wire formats, also run the optional
 `python integration/wireshark_corpus.py` (needs `tshark` 4.6.x) and review any baseline change.

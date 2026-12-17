@@ -13,7 +13,7 @@ decoded by the Lean oracle (``s7-lean-decode``) and by python-snap7; the verdict
 
 Disagreements are leads, not verdicts: python-snap7 is not the specification, and
 Lean's stricter rules are deliberate. Run ``--examples N`` to print shortest
-examples per group. Optional, local, not run in CI.
+examples per group. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/python_snap7_fuzz.py [--seed 1] [--per-seed 150] [--examples 3]

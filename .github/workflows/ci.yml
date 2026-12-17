@@ -54,6 +54,16 @@ jobs:
       - run: ruff check integration tla
       - run: ruff format --check integration tla
       - run: python integration/python_snap7_consumer.py
+      # Every differential fuzzer, seed 1, against a pinned python-snap7 commit (bump it when a model follows a
+      # python-snap7 change); the nightly fuzz.yml tries new seeds against python-snap7 master.
+      - name: Differential fuzzers against python-snap7
+        if: runner.os == 'Linux'
+        env:
+          PYTHON_SNAP7_PIN: e948042099fde83b9c73c1c4c338812f20a3980a
+        run: |
+          python -m venv .venv-snap7-pin
+          .venv-snap7-pin/bin/python -m pip install "python-snap7 @ git+https://github.com/gijzelaerr/python-snap7@$PYTHON_SNAP7_PIN" pnio-dcp
+          .venv-snap7-pin/bin/python integration/fuzz_all.py --seed 1
       - run: python -m venv .venv-snap7-latest
       - run: ${{ matrix.venv-python }} -m pip install "python-snap7==3.8.0"
       - run: ${{ matrix.venv-python }} integration/python_snap7_consumer.py

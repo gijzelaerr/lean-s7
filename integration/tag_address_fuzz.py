@@ -16,7 +16,7 @@ rendering (kind ``noderender`` against ``_render_nodes7``):
 
 Everything but ``lean-rejects`` on non-ASCII input is a disagreement to explain. Needs
 python-snap7 with gijzelaerr/python-snap7#1036 (unreleased after 3.8.0); point
-``PYTHONPATH`` at a python-snap7 checkout to use one. Optional, local, not run in CI.
+``PYTHONPATH`` at a python-snap7 checkout to use one. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/tag_address_fuzz.py [--seed 1] [--per-seed 40] [--examples 3]

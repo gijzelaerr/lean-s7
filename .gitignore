@@ -2,4 +2,5 @@
 /.codex/config.toml
 __pycache__/
 .venv-snap7-latest/
+.venv-snap7-pin/
 /tla/states/

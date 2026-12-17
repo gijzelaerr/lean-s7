@@ -17,7 +17,7 @@ sequence counter are compared:
 * ``different``   to be explained.
 
 Needs python-snap7 with gijzelaerr/python-snap7#1043 or later; point ``PYTHONPATH`` at a
-python-snap7 checkout. Optional, local, not run in CI.
+python-snap7 checkout. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/partner_sequence_fuzz.py [--seed 1] [--count 2000] [--examples 3]

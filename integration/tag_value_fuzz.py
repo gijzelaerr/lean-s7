@@ -17,7 +17,7 @@ Groups as in ``value_fuzz.py``; a Lean rejection of a date or time value is expl
 same reasons. Needs python-snap7 with gijzelaerr/python-snap7#1043 (BOOL arrays bit-packed):
 run it with ``PYTHONPATH=<python-snap7 master checkout>`` until a release has it.
 
-Optional, local, not run in CI.
+Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/tag_value_fuzz.py [--seed 1] [--per-type 200] [--examples 3]

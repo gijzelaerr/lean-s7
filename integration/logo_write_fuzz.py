@@ -10,7 +10,7 @@ recording the DB 1 offset and bytes it was given. The offset and bytes are compa
 * anything else is a disagreement to explain.
 
 Needs python-snap7 with gijzelaerr/python-snap7#1038 (unreleased after 3.8.0); point
-``PYTHONPATH`` at a python-snap7 checkout to use one. Optional, local, not run in CI.
+``PYTHONPATH`` at a python-snap7 checkout to use one. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/logo_write_fuzz.py [--seed 1] [--count 5000] [--examples 3]

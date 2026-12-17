@@ -7,7 +7,7 @@ disconnect requests, other COTP types, bad TPKT versions and lengths, and trunca
 python-snap7's ``Server._handle_client`` reads the stream from a socket stand-in that hands it
 out in pieces of random size and then reports the client gone, and the Lean oracle
 (``s7-lean-decode``, kind ``serversession``) gets the same bytes; everything the server sends back, and the CPU state and
-areas at the end, must be the same. Optional, local, not run in CI.
+areas at the end, must be the same. Run in CI by ``fuzz_all.py``.
 
     lake build s7-lean-decode
     python integration/server_session_fuzz.py [--seed 1] [--count 300] [--examples 3]
