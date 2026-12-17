@@ -84,6 +84,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `DecodeMain.lean`: stdin/stdout decoder oracle for differential fuzzing and the uniform
   `conformance/v1/decode.json` corpus (`integration/conformance.py`); nothing imports it.
 - `Tests.lean`: deterministic unit and golden-packet tests.
+- `tla/`: TLA+ models of python-snap7's write replay, async client, block transfers and BSEND receive, checked
+  by `python3 tla/check.py tla2tools.jar` (TLC 1.7.4); `tla/trace/` replays each counterexample against python-snap7.
 - `integration/run.py`: end-to-end tests against a pinned python-snap7
   emulator on a dynamic localhost port.
 

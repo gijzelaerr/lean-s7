@@ -220,6 +220,22 @@ new server, or changes to python-snap7. Packaging must not pull corpus/JSON/fuzz
 tool dependencies into the ordinary client; the
 [import-boundary guard](../integration/import_boundaries.py) checks that separation.
 
+## Concurrency and fault models (TLA+)
+
+What Lean does not state, several actors and faults on a connection, is checked by TLC in
+[tla/](../tla/README.md): python-snap7's write replay after a lost acknowledgement, its
+asyncio request path with cancelled tasks, block upload and download with refused replies and
+dropped connections, and the BSEND receive loop. Each model's passing configuration is the
+design s7-lean's client follows; a second configuration of each is python-snap7 as it is and
+must fail. TLC found, and scripts in `tla/trace/` confirmed on python-snap7 itself, that with
+auto_reconnect a write whose acknowledgement was lost is replayed over a later write by
+another party and reported as a success; that four cancelled async requests make the next one
+fail on stale replies; that a failed download or upload leaves the PLC's transfer open on a
+live connection (python-snap7's server then refuses every job on it); and that the BSEND
+receive loop acknowledges the last fragment before it checks the announced length. The
+models are abstractions: they are not proved to refine the Lean client or python-snap7, and
+the replays are single runs, not trace validation.
+
 ## Explicit external and runtime boundaries
 
 | Gate | Evidence needed before changing the claim | Current state |

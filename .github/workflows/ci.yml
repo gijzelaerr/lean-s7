@@ -51,8 +51,8 @@ jobs:
       - run: python integration/corpus_package.py --verify-package
       - run: python integration/conformance.py verify
       - run: python integration/conformance.py check-oracle .lake/build/bin/s7-lean-decode${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: ruff check integration
-      - run: ruff format --check integration
+      - run: ruff check integration tla
+      - run: ruff format --check integration tla
       - run: python integration/python_snap7_consumer.py
       - run: python -m venv .venv-snap7-latest
       - run: ${{ matrix.venv-python }} -m pip install "python-snap7==3.8.0"
@@ -66,3 +66,19 @@ jobs:
       - run: python integration/native_snap7.py --library ".lake/native-snap7/${{ matrix.native-library }}"
       - run: python integration/native_client_requests.py --library ".lake/native-snap7/${{ matrix.native-library }}" --check
       - run: python integration/native_client_chunks.py --library ".lake/native-snap7/${{ matrix.native-library }}" --check
+
+  tla:
+    name: TLA+ models (TLC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # TLC from the pinned tlaplus release, checked against its SHA-256; the runner's Java runs it.
+      # v1.7.4 is the latest fixed release: the v1.8.0 pre-release's jar is rebuilt every night.
+      - name: Fetch TLC 1.7.4
+        run: |
+          curl -sSLf -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c -
+      - run: java -version
+      - name: Check every model
+        run: python3 tla/check.py "$RUNNER_TEMP/tla2tools.jar"
