@@ -37,6 +37,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "conformance" / "v1"
 DECODE = CORPUS / "decode.json"
+# Seeds of the newer kinds, recorded from the fuzzers by integration/conformance_seeds.py.
+EXTRA_SEEDS = ROOT / "integration" / "conformance_seeds.json"
 MANIFEST = CORPUS / "MANIFEST.json"
 ORACLE = (
     ROOT
@@ -391,6 +393,47 @@ def inputs() -> list[tuple[str, str, str]]:
         number = numbers[kind]
         numbers[kind] += 1
         add(f"{kind}-{number:03d}", kind, request_line(kind, arguments))
+    for kind, before, seed, after in extra_seeds():
+        number = numbers[kind]
+        numbers[kind] += 1
+        base = f"{kind}-{number:03d}"
+        if seed is None:
+            add(base, kind, request_line(kind, before))
+            continue
+
+        def extra_line(data: bytes) -> str:
+            return request_line(kind, (*before, data.hex() or "-", *after))  # noqa: B023
+
+        add(base, kind, extra_line(seed))
+        for length in truncation_lengths(len(seed)):
+            add(f"{base}-truncated-{length}", kind, extra_line(seed[:length]))
+        add(f"{base}-extended-00", kind, extra_line(seed + b"\x00"))
+        add(f"{base}-extended-ff", kind, extra_line(seed + b"\xff"))
+        rng = Lcg(int.from_bytes(hashlib.sha256(base.encode()).digest()[:8], "big"))
+        for index in range(MUTATIONS_PER_SEED):
+            add(f"{base}-mutated-{index:02d}", kind, extra_line(mutate(rng, seed)))
+    return out
+
+
+def extra_seeds() -> list[tuple[str, tuple[str, ...], bytes | None, tuple[str, ...]]]:
+    """The recorded seeds of the newer kinds: a decoder seed with the argument to mutate,
+    or (seed None) a request kept as it is."""
+    document = json.loads(EXTRA_SEEDS.read_text(encoding="utf-8"))
+    out: list[tuple[str, tuple[str, ...], bytes | None, tuple[str, ...]]] = []
+    for seed in document["seeds"]:
+        arguments = tuple(seed["arguments"])
+        position = seed.get("mutated")
+        if position is None:
+            out.append((seed["kind"], arguments, None, ()))
+        else:
+            data = (
+                b""
+                if arguments[position] == "-"
+                else bytes.fromhex(arguments[position])
+            )
+            out.append(
+                (seed["kind"], arguments[:position], data, arguments[position + 1 :])
+            )
     return out
 
 

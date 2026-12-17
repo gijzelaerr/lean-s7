@@ -54,11 +54,11 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
+                                  (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
+                                  LENTHDR and N_DR then the records)
   szlrecord HEX                -> accept TYPE:SERIAL:AS:COPYRIGHT:MODULE STATE PDU:CONN:MPI:BUS
                                   CODE:V1:V2:V3 SCHAL:PAR:REL:BART:ANL   (python-snap7's typed SZL
                                   getters on one read_szl payload; STATE is run, stop, unknown or raise)
-                                  (HEX: an SZL 0x00A0 payload as python-snap7's read_szl returns it,
-                                  LENTHDR and N_DR then the records)
   value TYPE HEX               -> accept FIELD ...
                                   (TYPE date, tod, ltod, ldt, char, wchar: one number; time, ltime: a signed
                                   number; s5time: milliseconds; dt: YEAR MONTH DAY HOUR MINUTE SECOND MS WEEKDAY;
