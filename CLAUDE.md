@@ -70,6 +70,8 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
 - `LeanS7/Server.lean`: python-snap7's server emulator (`Server._process_request`) for setup, read var, write var,
   USER_DATA, PLC control, upload and download jobs, with read-after-write, isolation, framing and download proofs; not used
   by the client.
+- `LeanS7/ServerSession.lean`: the server's ISO connection (`_handle_client`: COTP connection request and confirmation,
+  data-frame reassembly, disconnect) on the bytes one client sends, with reassembly and confirmation proofs.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is
