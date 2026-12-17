@@ -1186,7 +1186,7 @@ def testServer : IO Unit := do
     .reply (Server.userDataReply 4 4 1 0 (some ([0x04, 0x24, 0, 0, 0, 20, 0, 1, 0x43, 0x04, 0xFF, 4] ++
       List.replicate 16 0)))) "server answers SZL 0x0424 with its CPU state"
   check ((Server.handle now s (userData 5 7 2 ([0xFF, 0x09, 0, 10] ++ [0, 0x20, 0x26, 0x12, 0x16, 0x17, 5, 9, 0x12, 0x34]))).1 ==
-    .reply (Server.userDataError 5 0x8104)) "server refuses a clock with century 0x20"
+    .reply (Server.userDataReply 5 7 2 0 none)) "server accepts a clock with century 0x20"
   -- a download of two bytes into DB 1: request, fragment, end
   let ascii (text : String) : List UInt8 := text.toList.map fun c => UInt8.ofNat c.toNat
   let dlParams := [0x1A, 0, 1, 0, 0, 0, 0, 0, 0x09, 0x5F, 0x30, 0x41] ++ ascii "00001" ++ [0x50, 0x0D, 0x31] ++
