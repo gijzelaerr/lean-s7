@@ -43,10 +43,11 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   dcpresponse MACHEX XID HEX   -> accept device NAMEHEX IPHEX NETMASKHEX GATEWAYHEX FAMILYHEX MACHEX  (the Device
                                   python-snap7's discovery makes of the Ethernet frame HEX received by MACHEX after
                                   request XID), accept ignored for a response to another request, or reject
-  serverjob CPU CLOCK AREAS HEX -> accept reply HEX CPU AREAS | accept silent CPU AREAS | accept unsupported
-                                  (python-snap7's Server._process_request on the PDU HEX; CPU the CPU state 0, 4 or 8;
-                                  CLOCK Y.MO.D.H.MI.S.MS.WEEKDAY what datetime.now() reads; AREAS
-                                  CODE.INDEX.RO.DATAHEX,... or `-`, the registered areas; CPU and AREAS after the job)
+  serverjob CPU CLOCK AREAS HEX,HEX,... -> accept SENT;SENT;... CPU AREAS
+                                  (python-snap7's server answering one client's PDUs in turn, as _handle_client does;
+                                  SENT the frames sent for each, `+`-joined hex, or `-` for none; CPU the CPU state
+                                  0, 4 or 8; CLOCK Y.MO.D.H.MI.S.MS.WEEKDAY what datetime.now() reads; AREAS
+                                  CODE.INDEX.RO.DATAHEX,... or `-`, the registered areas; CPU and AREAS at the end)
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
@@ -535,13 +536,15 @@ private def run (line : String) : String :=
       match (clockText.splitOn ".").mapM String.toNat? with
       | some [y, mo, d, h, mi, s, ms, wd] => some ⟨y, mo, d, h, mi, s, ms, wd⟩
       | _ => none
-    match (if areas == "-" then some [] else (areas.splitOn ",").mapM parseArea), payload hex,
+    match (if areas == "-" then some [] else (areas.splitOn ",").mapM parseArea),
+        (hex.splitOn ",").mapM fun h => if h == "-" then some ByteArray.empty else payload h,
         cpuText.toNat?, clock with
-    | some m, some pdu, some cpu, some now =>
-      match Server.handle now ⟨UInt8.ofNat cpu, m⟩ pdu.toList with
-      | (.reply b, s') => verdict ["reply", bytesHex b, toString s'.cpu.toNat, showAreas s'.mem]
-      | (.silent, s') => verdict ["silent", toString s'.cpu.toNat, showAreas s'.mem]
-      | (.unsupported, _) => "accept unsupported"
+    | some m, some pdus, some cpu, some now =>
+      let (sent, s) := pdus.foldl (fun (acc : List String × Server.State) pdu =>
+        let (frames, s') := Server.serve now acc.2 pdu.toList
+        (acc.1 ++ [if frames.isEmpty then "-" else "+".intercalate (frames.map bytesHex)], s'))
+        ([], { cpu := UInt8.ofNat cpu, mem := m })
+      verdict [";".intercalate sent, toString s.cpu.toNat, showAreas s.mem]
     | _, _, _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with

@@ -1,16 +1,17 @@
 # ruff: noqa: BLE001  (any python-snap7 exception, whatever its type, counts as no reply)
 """Differential fuzzing of the Lean server job model against python-snap7's ``snap7.server``.
 
-Random sets of registered areas (DBs, merkers, inputs, counters, timers, some read-only) are
-a CPU state and a clock reading are given conversations of setup-communication, read-var and
-write-var jobs, one item or several, of every word length and bit addresses included, and
-USER_DATA jobs (block lists and block info, SZL, get and set clock, security), built with
-python-snap7's own request builders or by hand, some mutated (byte replacement, insertion,
-deletion, truncation). Each PDU goes to ``Server._process_request``, with ``datetime.now()``
-fixed to the clock reading, and to the Lean oracle (``s7-lean-decode``, kind ``serverjob``)
-with the same state; the reply (or its absence), the CPU state and the areas afterwards must be
-the same. Jobs the oracle calls outside the model (PLC control, upload and download) are counted
-and skipped. Optional, local, not run in CI.
+Random sets of registered areas (DBs, merkers, inputs, counters, timers, some read-only), a CPU
+state and a clock reading are given conversations of one client: setup-communication, read-var
+and write-var jobs, one item or several, of every word length and bit addresses included;
+USER_DATA jobs (block lists and block info, SZL, get and set clock, security); PLC control,
+upload and download jobs; and the client's ACK_DATA answers to the server's own download
+fragment and end requests, some wrong. Jobs are built with python-snap7's own request builders
+or by hand, some mutated (byte replacement, insertion, deletion, truncation). Each conversation
+goes to one ``Server`` a turn at a time, as ``_handle_client`` runs it, with ``datetime.now()``
+fixed to the clock reading, and to the Lean oracle (``s7-lean-decode``, kind ``serverjob``);
+the frames sent at each turn and the CPU state and areas at the end must be the same.
+Optional, local, not run in CI.
 
     lake build s7-lean-decode
     python integration/server_fuzz.py [--seed 1] [--count 400] [--examples 3]
@@ -25,6 +26,7 @@ import random
 import struct
 import subprocess
 import sys
+import threading
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -47,7 +49,9 @@ def _areas(rng: random.Random) -> list[tuple[int, int, bool, bytes]]:
         if (area, index) in keys:
             continue
         keys.add((area, index))
-        data = bytes(rng.randrange(256) for _ in range(rng.choice([0, 1, 8, 32, 100])))
+        data = bytes(
+            rng.randrange(256) for _ in range(rng.choice([0, 1, 8, 32, 100, 500, 1000]))
+        )
         areas.append((int(area), index, rng.random() < 0.2, data))
     return areas
 
@@ -359,32 +363,96 @@ def _clock_text(reading: datetime_module.datetime) -> str:
     )
 
 
-def python_job(
-    cpu: int, areas: list[tuple[int, int, bool, bytes]], pdu: bytes
-) -> tuple[str, int, list[tuple[int, int, bool, bytes]]]:
+ADDRESS = ("127.0.0.1", 1)
+
+
+def new_server(cpu: int, areas: list[tuple[int, int, bool, bytes]]) -> Server:
     server = Server(log=False)
     server.cpu_state = CPUState(cpu)
     for code, index, read_only, data in areas:
         key = (S7Area(code), index)
         server.memory_areas[key] = bytearray(data)
-        server.area_locks[key] = __import__("threading").Lock()
+        server.area_locks[key] = threading.Lock()
         if read_only:
             server._read_only_areas.add(key)
+    return server
+
+
+def python_turn(server: Server, pdu: bytes) -> list[bytes]:
+    """One turn of ``Server._handle_client``: the reply, then the first fragment request."""
     try:
-        reply = server._process_request(pdu, ("127.0.0.1", 1))
+        reply = server._process_request(pdu, ADDRESS)
     except Exception:
         reply = None
-    after = [
-        (c, i, ro, bytes(server.memory_areas[(S7Area(c), i)])) for c, i, ro, _ in areas
-    ]
-    cpu_after = int(server.cpu_state)
-    if reply is None:
-        return f"accept silent {cpu_after} {_show(after)}", cpu_after, after
-    return (
-        f"accept reply {reply.hex() or '-'} {cpu_after} {_show(after)}",
-        cpu_after,
-        after,
+    frames = [reply] if reply else []
+    context = server._download_contexts.get(ADDRESS)
+    if context is not None and context["phase"] == "start_ack":
+        context["phase"] = "awaiting_fragment"
+        frames.append(server._build_download_service_request(context, 0x1B))
+    return frames
+
+
+def control_job(
+    rng: random.Random, areas: list[tuple[int, int, bool, bytes]], protocol: S7Protocol
+) -> bytes:
+    kind = rng.randrange(10)
+    dbs = [index for code, index, _, _ in areas if code == S7Area.DB] or [1]
+    if kind == 0:
+        return protocol.build_plc_control_request(
+            rng.choice(
+                ["stop", "hot_start", "cold_start", "compress", "copy_ram_to_rom"]
+            )
+        )
+    if kind == 1:
+        return protocol.build_delete_block_request(0x41, rng.choice(dbs))
+    if kind == 2:
+        return protocol.build_start_upload_request(
+            rng.choice([0x41, 0x41, 0x38]), rng.choice([*dbs, 7])
+        )
+    if kind == 3:
+        return protocol.build_upload_request(rng.choice([1, 1, 1, 2]))
+    if kind == 4:
+        return protocol.build_end_upload_request(rng.choice([1, 1, 2]))
+    if kind == 5:
+        size = rng.choice([0, 1, 2, 5, 40, 100, 500])
+        return protocol.build_download_request(
+            rng.choice([0x41, 0x41, 0x38]), rng.choice([*dbs, 7]), bytes(size)
+        )
+    if kind == 6:
+        # request download with odd number text
+        params = bytearray(
+            protocol.build_download_request(
+                0x41, rng.choice(dbs), bytes(rng.choice([1, 8]))
+            )
+        )
+        for position in rng.sample(range(22, 42), rng.randint(1, 3)):
+            params[position] = rng.choice(b"0123456789 +-_A\x80")
+        return bytes(params)
+    function = rng.choice([0x28, 0x29, 0x1D, 0x1E, 0x1F, 0x1A, 0x1B, 0x1C])
+    params = bytes([function]) + bytes(
+        rng.randrange(256) for _ in range(rng.choice([0, 1, 7, 17, 31]))
     )
+    if rng.random() < 0.3:
+        params += rng.choice([b"P_PROGRAM", b"_MODU", b"_GARB", b"_DELE", b"C "])
+    return (
+        struct.pack(">BBHHHH", 0x32, 1, 0, protocol._next_sequence(), len(params), 0)
+        + params
+    )
+
+
+def download_answer(
+    rng: random.Random, request: bytes, sent: int, total: int
+) -> tuple[bytes, int]:
+    """The client's ACK_DATA to a PLC fragment or end request, sometimes wrong."""
+    sequence = int.from_bytes(request[4:6], "big") + rng.choice([0, 0, 0, 0, 0, 1])
+    if request[10] == 0x1C:
+        return S7Protocol.build_download_ended_response(sequence & 0xFFFF), sent
+    size = min(total - sent, rng.choice([1, 2, 100, 462, 463, 1000]))
+    is_last = sent + size >= total if rng.random() < 0.9 else rng.random() < 0.5
+    pdu = S7Protocol.build_download_fragment_response(
+        sequence & 0xFFFF, is_last, bytes(rng.randrange(256) for _ in range(size))
+    )
+    return pdu, sent + size
 
 
 def main() -> int:
@@ -414,19 +482,44 @@ def main() -> int:
             rng.randrange(1000) * 1000,
         )
         clock = _clock_text(_FixedClock.reading)
+        line = f"serverjob {cpu} {clock} {_show(areas)} "
+        server = new_server(cpu, areas)
         protocol = S7Protocol()
         protocol.sequence = rng.randrange(0x10000)
-        for _ in range(rng.randint(1, 6)):
-            pdu = (
-                userdata_job(rng, protocol)
-                if rng.random() < 0.4
-                else job(rng, areas, protocol)
-            )
-            if rng.random() < 0.3:
+        pdus: list[bytes] = []
+        sent: list[str] = []
+        pending: bytes | None = None
+        progress, total = 0, 0
+        for _ in range(rng.randint(1, 10)):
+            if pending is not None and rng.random() < 0.85:
+                pdu, progress = download_answer(rng, pending, progress, total)
+            else:
+                roll = rng.random()
+                if roll < 0.3:
+                    pdu = control_job(rng, areas, protocol)
+                elif roll < 0.55:
+                    pdu = userdata_job(rng, protocol)
+                else:
+                    pdu = job(rng, areas, protocol)
+                if pdu[1] == 1 and len(pdu) > 10 and pdu[10] == 0x1A:
+                    total = int(pdu[30:36]) if pdu[30:36].isdigit() else 0
+                    progress = 0
+            if rng.random() < 0.2:
                 pdu = mutate(pdu, rng)
-            lines.append(f"serverjob {cpu} {clock} {_show(areas)} {pdu.hex() or '-'}")
-            answer, cpu, areas = python_job(cpu, areas, pdu)
-            expected.append(answer)
+            frames = python_turn(server, pdu)
+            pending = next(
+                (f for f in frames if f[1] == 1 and f[10] in (0x1B, 0x1C)), None
+            )
+            pdus.append(pdu)
+            sent.append("+".join(f.hex() for f in frames) or "-")
+        after = [
+            (c, i, ro, bytes(server.memory_areas[(S7Area(c), i)]))
+            for c, i, ro, _ in areas
+        ]
+        lines.append(line + ",".join(p.hex() or "-" for p in pdus))
+        expected.append(
+            f"accept {';'.join(sent)} {int(server.cpu_state)} {_show(after)}"
+        )
 
     answers = subprocess.run(
         [str(DECODER)],
@@ -442,16 +535,13 @@ def main() -> int:
     counts: Counter[str] = Counter()
     examples: defaultdict[str, list[str]] = defaultdict(list)
     for line, python, lean in zip(lines, expected, answers):
-        if lean == "accept unsupported":
-            group = "skipped (outside the model)"
-        elif python == lean:
-            group = f"equal ({python.split()[1]})"
-        else:
-            group = "different"
+        group = "equal" if python == lean else "different"
         counts[group] += 1
         examples[group].append(f"{line}: lean {lean} | python {python}")
 
-    print(f"{len(lines)} jobs, seed {args.seed}")
+    print(
+        f"{len(lines)} conversations, {sum(line.count(',') + 1 for line in lines)} jobs, seed {args.seed}"
+    )
     for group, count in sorted(counts.items()):
         print(f"  {group:24} {count}")
         if group == "different":

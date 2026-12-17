@@ -67,8 +67,9 @@ The toolchain is pinned in `lean-toolchain`. Do not upgrade it incidentally.
   requests `PPIClient.read_area`/`write_area` send, with reply, write-bound and frame-fit proofs; not used by the client.
 - `LeanS7/Discovery.lean`: PROFINET DCP Identify requests and responses as python-snap7's discovery sends and reads
   them through pnio-dcp, and its `Device`, with round-trip and canonical-form proofs; not used by the client.
-- `LeanS7/Server.lean`: python-snap7's server emulator (`Server._process_request`) for setup, read var, write var and
-  USER_DATA jobs on registered areas, with read-after-write, isolation, framing and reply proofs; not used by the client.
+- `LeanS7/Server.lean`: python-snap7's server emulator (`Server._process_request`) for setup, read var, write var,
+  USER_DATA, PLC control, upload and download jobs, with read-after-write, isolation, framing and download proofs; not used
+  by the client.
 - `LeanS7/Transport.lean`: TCP, TPKT, and COTP IO.
 - `LeanS7/Client.lean`: client lifecycle and public operations.
 - `CliMain.lean`: read-only-by-default command-line tool; nothing imports it. `docs/CLI.md` is

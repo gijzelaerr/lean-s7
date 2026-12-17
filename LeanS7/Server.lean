@@ -2,12 +2,13 @@ import LeanS7.Partner
 import LeanS7.Logo
 
 /-!
-# The server's read, write and setup jobs
+# The server's jobs
 
 python-snap7's `snap7.server.Server` answers S7 jobs from memory areas registered with
-`register_area`. This module models `Server._process_request` for the jobs the client uses most:
-setup communication, read var and write var (one item or several), with the areas as a list of
-registered areas.
+`register_area`. This module models `Server._process_request` and one turn of `_handle_client`
+(`serve`) for one client: setup communication, read var and write var (one item or several),
+USER_DATA, PLC control, upload and download, with the state as the CPU state, a list of
+registered areas and the client's upload and download.
 
 * `parseRequest` is `_parse_request`: the 10-byte header with protocol ID 0x32, the parameter and
   data sections exactly filling the PDU; anything else gets no reply (`Outcome.silent`).
@@ -15,9 +16,8 @@ registered areas.
   of at most 480; read var and write var are `_handle_read_area` and `_handle_write_area` with
   their multi-item variants, check for check (an address specification with an unknown area
   code is dropped from a multi-item read, and written to DB 0 at offset 0 by a multi-item
-  write, as python-snap7 does); download block and download ended are refused with 0x8104,
-  other unknown functions with 0x8001. USER_DATA jobs, PLC control and upload/download are
-  outside this model (`Outcome.unsupported`).
+  write, as python-snap7 does); download block and download ended jobs from the client are
+  refused with 0x8104, other unknown functions with 0x8001.
 * `readArea`, `writeItem` and `writeBit` are `_read_from_memory_area`,
   `_write_item_to_memory_area` and `_write_bit_to_memory_area`: item return codes 0x0A for an
   unregistered area, 0x03 for a read-only one, 0x05 for a range outside it, 0xFF on success,
@@ -37,6 +37,15 @@ password requests. Proved: every USER_DATA job is answered with a well-framed US
 are as long as their headers say (`szlData_records`); block info is 78 bytes
 (`blockInfo_length`); a DB list has four bytes for each registered DB (`listOfType_db`); and the
 server refuses to have its own clock reading set back from 2000 on (`clockValid_clockBytes`).
+
+PLC control sets the CPU to RUN for every job but compress and copy RAM to ROM, a delete-block
+job included (`controlStarts_delete`); PLC stop sets STOP. Upload sends the DB behind a 36-byte
+compact header in fragments of at most 462 bytes, never past the block (`upload_offset`).
+Download is driven by the server: it asks for each fragment with a job of its own and checks
+the client's ACK_DATA. Proved: while a download runs every other job is refused and changes
+nothing (`handle_download_busy`); the received bytes only grow, never past the declared size
+(`downloadResponse_bound`); and the DB changes only when the download ends, to exactly the
+received bytes (`downloadResponse_store`).
 -/
 
 namespace LeanS7.Server
@@ -168,7 +177,6 @@ def ackData (sequence : Nat) (parameters data : List UInt8) : List UInt8 :=
 inductive Outcome where
   | reply (bytes : List UInt8)
   | silent
-  | unsupported
   deriving DecidableEq, Repr
 
 /-- One item of a multi-item read reply. -/
@@ -478,18 +486,185 @@ def handleUserData (now : Clock) (cpu : UInt8) (m : Memory) (r : Request) : List
     | .error code => userDataError r.sequence code
   | _ => userDataError r.sequence 0x8104
 
-/-- The server's state: the CPU state (`CPUState`: 0 unknown, 4 STOP, 8 RUN) and the areas. -/
+/-! ## PLC control, upload and download -/
+
+/-- Whether `needle` occurs in `hay` (Python's `bytes in`). -/
+def occurs (needle hay : List UInt8) : Bool :=
+  (List.range (hay.length + 1)).any fun i => needle.isPrefixOf (hay.drop i)
+
+/-- Whether a PLC control job (`_parse_request_parameters` then `_handle_plc_control`) starts
+the CPU: every one does except copy RAM to ROM (`_MODU`) and compress (`_GARB`), including a
+delete-block job (`_DELE`). -/
+def controlStarts (params : List UInt8) : Bool :=
+  occurs (ascii "P_PROGRAM") params || !(occurs (ascii "_MODU") params || occurs (ascii "_GARB") params)
+
+/-- `f"{n:05d}"` for a natural number. -/
+def digits5 (n : Nat) : List UInt8 :=
+  let d := (Nat.toDigits 10 n).map fun c => UInt8.ofNat c.toNat
+  List.replicate (5 - d.length) 0x30 ++ d
+
+/-- An upload in progress (`_upload_contexts`): upload ID 1, a DB, the bytes sent so far. -/
+structure Upload where
+  blockNum : Nat
+  offset : Nat
+  deriving DecidableEq, Repr
+
+inductive Phase where
+  | startAck
+  | fragment
+  | finish
+  deriving DecidableEq, Repr
+
+/-- A download in progress (`_download_contexts`). -/
+structure Download where
+  blockNum : Nat
+  data : List UInt8
+  maxSize : Int
+  phase : Phase
+  sequence : Nat
+  deriving DecidableEq, Repr
+
+/-- The server's state: the CPU state (`CPUState`: 0 unknown, 4 STOP, 8 RUN), the areas, and this
+client's upload and download. -/
 structure State where
   cpu : UInt8
   mem : Memory
+  upload : Option Upload := none
+  download : Option Download := none
+  deriving Repr
+
+/-- `_handle_start_upload`. -/
+def startUpload (s : State) (sequence : Nat) (p : List UInt8) : List UInt8 × State :=
+  if !(p.length = 18 ∧ p.getD 0 0 = 0x1D ∧ p.getD 8 0 = 9 ∧ p.getD 9 0 = 0x5F ∧ p.getD 10 0 = 0x30 ∧
+      p.getD 17 0 = 0x41) then (errorReply sequence 0x8104, s) else
+  match pyInt ((p.drop 12).take 5) with
+  | none => (errorReply sequence 0x8104, s)
+  | some num =>
+    if p.getD 11 0 ≠ 0x41 ∨ num < 0 then (errorReply sequence 0xD209, s) else
+    match lookup s.mem 0x84 num.toNat with
+    | none => (errorReply sequence 0xD209, s)
+    | some a =>
+      (ackData sequence ([0x1D, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] ++ digits5 (a.data.length + 36)) [],
+        { s with upload := some ⟨num.toNat, 0⟩ })
+
+/-- The 36-byte compact block header the first upload fragment starts with; `none` where
+`struct.pack_into` raises. -/
+def compactHeader (blockNum size : Nat) : Option (List UInt8) :=
+  if blockNum > 65535 ∨ size > 65535 then none else
+  some ([0, 0, 1, 0, 5, 0x0A] ++ be16 blockNum ++ Partner.be32 (size + 36) ++ List.replicate 22 0 ++ be16 size)
+
+/-- `_handle_upload`. -/
+def upload (s : State) (sequence : Nat) (p : List UInt8) : List UInt8 × State :=
+  match s.upload with
+  | none => (errorReply sequence 0x8104, s)
+  | some u =>
+    if !(p.length = 8 ∧ p.getD 0 0 = 0x1E ∧ p.getD 7 0 = 1) then (errorReply sequence 0x8104, s) else
+    let block := match lookup s.mem 0x84 u.blockNum with | some a => a.data | none => []
+    let header := if u.offset = 0 then compactHeader u.blockNum block.length else some []
+    match header with
+    | none => (errorReply sequence 0x8000, s)
+    | some h =>
+      let chunk := (block.drop u.offset).take (462 - h.length)
+      let offset := u.offset + chunk.length
+      let payload := h ++ chunk
+      (ackData sequence [0x1E, if offset ≥ block.length then 0 else 1] (be16 payload.length ++ [0, 0xFB] ++ payload),
+        { s with upload := some { u with offset := offset } })
+
+/-- `_handle_end_upload`. -/
+def endUpload (s : State) (sequence : Nat) (p : List UInt8) : List UInt8 × State :=
+  match s.upload with
+  | none => (errorReply sequence 0x8104, s)
+  | some u =>
+    if !(p.length = 8 ∧ p.getD 0 0 = 0x1F ∧ p.getD 7 0 = 1) then (errorReply sequence 0x8104, s) else
+    match lookup s.mem 0x84 u.blockNum with
+    | none => (errorReply sequence 0x8000, s)
+    | some a =>
+      if u.offset < a.data.length then (errorReply sequence 0x8104, s)
+      else (ackData sequence [0x1F] [], { s with upload := none })
+
+/-- `_handle_request_download`. -/
+def requestDownload (s : State) (sequence : Nat) (p dataSec : List UInt8) : List UInt8 × State :=
+  if !(p.length = 32 ∧ p.take 8 = [0x1A, 0, 1, 0, 0, 0, 0, 0] ∧ (p.drop 8).take 3 = [0x09, 0x5F, 0x30] ∧
+      (p.drop 17).take 3 = [0x50, 0x0D, 0x31] ∧ dataSec = []) then (errorReply sequence 0x8104, s) else
+  match pyInt ((p.drop 12).take 5), pyInt ((p.drop 20).take 6), pyInt ((p.drop 26).take 6) with
+  | some num, some declared, some mc7 =>
+    if p.getD 11 0 ≠ 0x41 ∨ num < 0 then (errorReply sequence 0x8104, s) else
+    match lookup s.mem 0x84 num.toNat with
+    | none => (errorReply sequence 0x8104, s)
+    | some a =>
+      if declared > a.data.length ∨ mc7 > declared then (errorReply sequence 0x8104, s)
+      else (ackData sequence [0x1A] [], { s with download := some ⟨num.toNat, [], declared, .startAck, sequence⟩ })
+  | _, _, _ => (errorReply sequence 0x8104, s)
+
+/-- `_build_download_service_request`: the job the server sends to ask for the next fragment
+(0x1B) or the end (0x1C), and the download with its sequence advanced. -/
+def serviceRequest (d : Download) (function : UInt8) : List UInt8 × Download :=
+  let seq := (d.sequence + 1) % 65536
+  let params := [function, 0, 0, 0, 0, 0, 0, 0, 0x09, 0x5F, 0x30, 0x41] ++ digits5 d.blockNum ++ [0x50]
+  ([0x32, 0x01, 0x00, 0x00] ++ be16 seq ++ be16 params.length ++ be16 0 ++ params, { d with sequence := seq })
+
+/-- The checks `_handle_download_response` makes of every ACK_DATA (protocol ID, PDU type, the
+sequence of the last service request, no error, exact length): its parameters and data. -/
+def checkAck (d : Download) (pdu : List UInt8) : Option (List UInt8 × List UInt8) :=
+  let pl := val16 (pdu.getD 6 0) (pdu.getD 7 0)
+  let dl := val16 (pdu.getD 8 0) (pdu.getD 9 0)
+  if pdu.length < 12 ∨ pdu.take 2 ≠ [0x32, 0x03] ∨ val16 (pdu.getD 4 0) (pdu.getD 5 0) ≠ d.sequence ∨
+      val16 (pdu.getD 10 0) (pdu.getD 11 0) ≠ 0 ∨ pdu.length ≠ 12 + pl + dl then none
+  else some ((pdu.drop 12).take pl, pdu.drop (12 + pl))
+
+/-- The acknowledgement of DOWNLOAD_ENDED: the areas with the download stored. -/
+def finishStep (m : Memory) (d : Download) (params data : List UInt8) : Option Memory :=
+  if params ≠ [0x1C] ∨ data ≠ [] then none else
+  match lookup m 0x84 d.blockNum with
+  | none => none
+  | some _ => if (d.data.length : Int) ≠ d.maxSize then none else some (update m 0x84 d.blockNum fun b => replaceAt b 0 d.data)
+
+/-- A DOWNLOAD_BLOCK acknowledgement with one fragment: the download with it appended. -/
+def fragmentStep (d : Download) (params data : List UInt8) : Option Download :=
+  match params, data with
+  | [0x1B, more], l1 :: l2 :: m1 :: m2 :: payload =>
+    let size := d.data.length + payload.length
+    if more > 1 ∨ val16 m1 m2 ≠ 0xFB ∨ val16 l1 l2 ≠ payload.length ∨ payload.length > 462 ∨
+        (size : Int) > d.maxSize ∨ (more = 0) ≠ ((size : Int) = d.maxSize) ∨ (payload = [] ∧ more = 1) then none
+    else some { d with data := d.data ++ payload, phase := if more = 0 then .finish else .fragment }
+  | _, _ => none
+
+/-- `_handle_download_response`: the client's ACK_DATA to a service request. `none` is no reply;
+any refusal ends the download. -/
+def downloadResponse (s : State) (pdu : List UInt8) : Option (List UInt8) × State :=
+  let sequence := if pdu.length ≥ 6 then val16 (pdu.getD 4 0) (pdu.getD 5 0) else 0
+  let reject : Option (List UInt8) × State := (some (errorReply sequence 0x8104), { s with download := none })
+  match s.download with
+  | none => reject
+  | some d =>
+    match checkAck d pdu with
+    | none => reject
+    | some (params, data) =>
+      match d.phase with
+      | .finish =>
+        match finishStep s.mem d params data with
+        | none => reject
+        | some m' => (none, { s with mem := m', download := none })
+      | .startAck => reject
+      | .fragment =>
+        match fragmentStep d params data with
+        | none => reject
+        | some d' =>
+          let (req, d'') := serviceRequest d' (if d'.phase = .finish then 0x1C else 0x1B)
+          (some req, { s with download := some d'' })
 
 /-- `Server._process_request` for one PDU, with `now` the clock reading. -/
 def handle (now : Clock) (s : State) (pdu : List UInt8) : Outcome × State :=
   let m := s.mem
-  if pdu.getD 1 0 = 0x03 ∧ pdu.length ≥ 2 then (.unsupported, s) else
+  if pdu.getD 1 0 = 0x03 ∧ pdu.length ≥ 2 then
+    match downloadResponse s pdu with
+    | (some b, s') => (.reply b, s')
+    | (none, s') => (.silent, s')
+  else
   match parseRequest pdu with
   | none => (.silent, s)
   | some r =>
+    if s.download.isSome then (.reply (errorReply r.sequence 0x8104), s) else
     if r.pduType = 0x07 then (.reply (handleUserData now s.cpu m r), s)
     else match r.parameters with
       | [] => (.silent, s)
@@ -497,9 +672,28 @@ def handle (now : Clock) (s : State) (pdu : List UInt8) : Outcome × State :=
         if f = 0xF0 then (.reply (handleSetup r), s)
         else if f = 0x04 then (.reply (handleRead m r), s)
         else if f = 0x05 then let (b, m') := handleWrite m r; (.reply b, { s with mem := m' })
-        else if [0x28, 0x29, 0x1D, 0x1E, 0x1F, 0x1A].contains f then (.unsupported, s)
+        else if f = 0x28 then
+          (.reply (ackData r.sequence [0x28] []), if controlStarts r.parameters then { s with cpu := 8 } else s)
+        else if f = 0x29 then (.reply (ackData r.sequence [0x29] []), { s with cpu := 4 })
+        else if f = 0x1D then let (b, s') := startUpload s r.sequence r.parameters; (.reply b, s')
+        else if f = 0x1E then let (b, s') := upload s r.sequence r.parameters; (.reply b, s')
+        else if f = 0x1F then let (b, s') := endUpload s r.sequence r.parameters; (.reply b, s')
+        else if f = 0x1A then let (b, s') := requestDownload s r.sequence r.parameters r.data; (.reply b, s')
         else if f = 0x1B ∨ f = 0x1C then (.reply (errorReply r.sequence 0x8104), s)
         else (.reply (errorReply r.sequence 0x8001), s)
+
+/-- One turn of `_handle_client`: the frames the server sends for `pdu` (its reply, then the
+first fragment request right after it acknowledges a download request) and the state after. -/
+def serve (now : Clock) (s : State) (pdu : List UInt8) : List (List UInt8) × State :=
+  let (o, s') := handle now s pdu
+  let sent := match o with | .reply b => [b] | .silent => []
+  match s'.download with
+  | some d =>
+    if d.phase = .startAck then
+      let (req, d') := serviceRequest { d with phase := .fragment } 0x1B
+      (sent ++ [req], { s' with download := some d' })
+    else (sent, s')
+  | none => (sent, s')
 
 /-! ## Proofs -/
 
@@ -693,12 +887,28 @@ theorem handleUserData_reply (now : Clock) (cpu : UInt8) (m : Memory) (r : Reque
   · exact userDataError_reply _ _
 
 /-- A USER_DATA job changes neither the CPU state nor any area. -/
+theorem parseRequest_type (pdu : List UInt8) (r : Request) (h : parseRequest pdu = some r) :
+    pdu.getD 1 0 = r.pduType := by
+  match pdu with
+  | p0 :: t :: x1 :: x2 :: s1 :: s2 :: pl1 :: pl2 :: dl1 :: dl2 :: rest =>
+    simp only [parseRequest] at h
+    by_cases h1 : p0 ≠ 50
+    · simp [h1] at h
+    · by_cases h2 : rest.length ≠ val16 pl1 pl2 + val16 dl1 dl2
+      · simp [h1, h2] at h
+      · simp only [h1, h2, ↓reduceIte, Option.some.injEq] at h
+        subst h; rfl
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+  | [_, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _] | [_, _, _, _, _, _, _, _, _] =>
+    simp [parseRequest] at h
+
 theorem handle_userData_state (now : Clock) (s : State) (pdu : List UInt8) (r : Request)
     (h : parseRequest pdu = some r) (ht : r.pduType = 0x07) : (handle now s pdu).2 = s := by
+  have h3 : ¬ (pdu.getD 1 0 = 0x03 ∧ pdu.length ≥ 2) := by
+    rw [parseRequest_type pdu r h, ht]; exact fun ⟨h7, _⟩ => absurd h7 (by decide)
   unfold handle
-  by_cases h3 : pdu.getD 1 0 = 0x03 ∧ pdu.length ≥ 2
-  · simp only [h3, and_self, ↓reduceIte]
-  · simp only [h3, ↓reduceIte, h, ht]
+  simp only [h3, ↓reduceIte, h, ht]
+  split <;> rfl
 
 /-- The server reads its clock with century 0x20 from 2000 on, and refuses that same reading
 when a client sets it: `_handle_set_clock` accepts only the 0x00 0x19 prefix. -/
@@ -767,5 +977,135 @@ theorem listOfType_db (m : Memory) (raw d : List UInt8) (h : listOfType m raw = 
         | nil => rfl
         | cons x xs ih => simp only [List.map_cons, List.sum_cons, ih, List.length_cons]; omega
       simp [be16, hs]
+
+/-! ## Control, upload and download proofs -/
+
+/-- A delete-block job starts the CPU (and deletes nothing). -/
+theorem controlStarts_delete : controlStarts ([0x28, 0, 0, 0, 0, 0, 0, 0xFD, 0, 0] ++ ascii "_DELE") = true := by
+  decide
+
+/-- While a download is in progress, every job but the client's ACK_DATA is refused with 0x8104
+or ignored, and changes nothing. -/
+theorem handle_download_busy (now : Clock) (s : State) (pdu : List UInt8) (h : s.download.isSome)
+    (hack : ¬ (pdu.getD 1 0 = 0x03 ∧ pdu.length ≥ 2)) :
+    (handle now s pdu).2 = s ∧
+      ((handle now s pdu).1 = .silent ∨ ∃ r, (handle now s pdu).1 = .reply (errorReply r 0x8104)) := by
+  unfold handle
+  simp only [hack, ↓reduceIte]
+  split
+  · exact ⟨rfl, .inl rfl⟩
+  · simp only [h, ↓reduceIte]
+    exact ⟨by trivial, .inr ⟨_, rfl⟩⟩
+
+theorem finishStep_some (m m' : Memory) (d : Download) (params data : List UInt8)
+    (h : finishStep m d params data = some m') :
+    (d.data.length : Int) = d.maxSize ∧ m' = update m 0x84 d.blockNum (fun b => replaceAt b 0 d.data) := by
+  unfold finishStep at h
+  by_cases h1 : params ≠ [0x1C] ∨ data ≠ []
+  · simp [h1] at h
+  · rw [if_neg h1] at h
+    split at h
+    · cases h
+    · by_cases h2 : (d.data.length : Int) ≠ d.maxSize
+      · simp [h2] at h
+      · simp only [h2, ↓reduceIte, Option.some.injEq] at h
+        exact ⟨by omega, h.symm⟩
+
+theorem fragmentStep_some (d d' : Download) (params data : List UInt8) (h : fragmentStep d params data = some d') :
+    d.data <+: d'.data ∧ (d'.data.length : Int) ≤ d'.maxSize ∧ d'.maxSize = d.maxSize ∧
+      d'.blockNum = d.blockNum ∧ (d'.phase = .finish → (d'.data.length : Int) = d'.maxSize) := by
+  unfold fragmentStep at h
+  split at h
+  · rename_i more l1 l2 m1 m2 payload
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i hc
+      simp only [Option.some.injEq] at h
+      subst h
+      refine ⟨List.prefix_append _ _, ?_, rfl, rfl, ?_⟩
+      · simp only [List.length_append]; omega
+      · intro hf
+        have h0 : more = 0 := by
+          by_cases hm : more = 0
+          · exact hm
+          · simp [hm] at hf
+        have := hc
+        simp only [not_or] at this
+        have e := Classical.not_not.mp this.2.2.2.2.2.1
+        have h5 : ((d.data.length + payload.length : Nat) : Int) = d.maxSize := e ▸ h0
+        simp only [List.length_append]; exact h5
+  · cases h
+
+/-- A download is stored only when it ends: the reply that stores it is no reply at all, comes
+only after the end request, and writes exactly the received bytes, all `maxSize` of them, at the
+start of the DB. -/
+theorem downloadResponse_store (s s' : State) (pdu : List UInt8) (d : Download)
+    (hd : s.download = some d) (h : downloadResponse s pdu = (none, s')) :
+    d.phase = .finish ∧ (d.data.length : Int) = d.maxSize ∧ s'.download = none ∧
+      s'.mem = update s.mem 0x84 d.blockNum (fun b => replaceAt b 0 d.data) := by
+  unfold downloadResponse at h
+  simp only [hd] at h
+  cases hc : checkAck d pdu with
+  | none => simp [hc] at h
+  | some pd =>
+    obtain ⟨params, data⟩ := pd
+    simp only [hc] at h
+    cases hp : d.phase <;> simp only [hp] at h
+    · simp at h
+    · cases hf : fragmentStep d params data with
+      | none => simp [hf] at h
+      | some d' => simp [hf] at h
+    · cases hf : finishStep s.mem d params data with
+      | none => simp [hf] at h
+      | some m' =>
+        simp only [hf, Prod.mk.injEq, true_and] at h
+        obtain ⟨hl, hm⟩ := finishStep_some _ _ _ _ _ hf
+        subst h
+        exact ⟨rfl, hl, rfl, hm⟩
+
+/-- During a download the received bytes only grow, never past the declared size, and the
+download ends (`.finish`) only with all of them received. -/
+theorem downloadResponse_bound (s s' : State) (pdu : List UInt8) (reply : Option (List UInt8)) (d d' : Download)
+    (hd : s.download = some d) (h : downloadResponse s pdu = (reply, s')) (hd' : s'.download = some d') :
+    d.data <+: d'.data ∧ (d'.data.length : Int) ≤ d'.maxSize ∧
+      (d'.phase = .finish → (d'.data.length : Int) = d'.maxSize) := by
+  unfold downloadResponse at h
+  simp only [hd] at h
+  cases hc : checkAck d pdu with
+  | none => simp only [hc, Prod.mk.injEq] at h; rw [← h.2] at hd'; cases hd'
+  | some pd =>
+    obtain ⟨params, data⟩ := pd
+    simp only [hc] at h
+    cases hp : d.phase <;> simp only [hp] at h
+    · simp only [Prod.mk.injEq] at h; rw [← h.2] at hd'; cases hd'
+    · cases hf : fragmentStep d params data with
+      | none => simp only [hf, Prod.mk.injEq] at h; rw [← h.2] at hd'; cases hd'
+      | some d₁ =>
+        simp only [hf, Prod.mk.injEq] at h
+        rw [← h.2] at hd'
+        simp only [serviceRequest, Option.some.injEq] at hd'
+        subst hd'
+        obtain ⟨h1, h2, _, _, h5⟩ := fragmentStep_some _ _ _ _ hf
+        exact ⟨h1, h2, h5⟩
+    · cases hf : finishStep s.mem d params data with
+      | none => simp only [hf, Prod.mk.injEq] at h; rw [← h.2] at hd'; cases hd'
+      | some m' => simp only [hf, Prod.mk.injEq] at h; rw [← h.2] at hd'; cases hd'
+
+/-- An upload never runs past the block it reads. -/
+theorem upload_offset (s s' : State) (sequence : Nat) (p b : List UInt8) (u u' : Upload) (a : Area)
+    (hu : s.upload = some u) (ha : lookup s.mem 0x84 u.blockNum = some a) (hoff : u.offset ≤ a.data.length)
+    (h : upload s sequence p = (b, s')) (hu' : s'.upload = some u') : u'.offset ≤ a.data.length := by
+  unfold upload at h
+  simp only [hu, ha] at h
+  split at h
+  · cases h; rw [hu] at hu'; cases hu'; exact hoff
+  · split at h
+    · cases h; rw [hu] at hu'; cases hu'; exact hoff
+    · cases h
+      simp only [Option.some.injEq] at hu'
+      subst hu'
+      simp only [List.length_take, List.length_drop]
+      omega
 
 end LeanS7.Server
