@@ -43,6 +43,9 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   dcpresponse MACHEX XID HEX   -> accept device NAMEHEX IPHEX NETMASKHEX GATEWAYHEX FAMILYHEX MACHEX  (the Device
                                   python-snap7's discovery makes of the Ethernet frame HEX received by MACHEX after
                                   request XID), accept ignored for a response to another request, or reject
+  serverjob AREAS HEX          -> accept reply HEX AREAS | accept silent AREAS | accept unsupported  (python-snap7's
+                                  Server._process_request on the PDU HEX; AREAS CODE.INDEX.RO.DATAHEX,... or `-`, the
+                                  registered areas before and after)
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
@@ -515,6 +518,25 @@ private def run (line : String) : String :=
         | .error _ => "reject"
       | .error _ => "reject"
     | _, _, _ => "reject"
+  | ["serverjob", areas, hex] =>
+    let parseArea (text : String) : Option Server.Area :=
+      match text.splitOn "." with
+      | [code, index, ro, dataHex] => do
+        let c ← code.toNat?
+        let i ← index.toNat?
+        let d ← payload dataHex
+        pure ⟨UInt8.ofNat c, i, d.toList, ro == "1"⟩
+      | _ => none
+    let showAreas (m : Server.Memory) : String :=
+      if m.isEmpty then "-" else ",".intercalate (m.map fun a =>
+        s!"{a.code.toNat}.{a.index}.{if a.readOnly then 1 else 0}.{bytesHex a.data}")
+    match (if areas == "-" then some [] else (areas.splitOn ",").mapM parseArea), payload hex with
+    | some m, some pdu =>
+      match Server.handle m pdu.toList with
+      | (.reply b, m') => verdict ["reply", bytesHex b, showAreas m']
+      | (.silent, m') => verdict ["silent", showAreas m']
+      | (.unsupported, _) => "accept unsupported"
+    | _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with
     | some data =>

@@ -1142,6 +1142,19 @@ def testDiscovery : IO Unit := do
   check ((Discovery.responseFor me 1 (frame.set 15 0x93)).toOption.isNone) "DCP EtherType checked"
   check ((Discovery.decodeFrame (frame.take (frame.length - 1))).toOption.isNone) "DCP truncated block refused"
 
+def testServer : IO Unit := do
+  let spec : List UInt8 := [0x12, 0x0A, 0x10, 0x02, 0x00, 0x02, 0x00, 0x01, 0x84, 0x00, 0x00, 0x10]
+  let write : List UInt8 := [0x32, 0x01, 0, 0, 0, 1, 0, 14, 0, 6, 0x05, 0x01] ++ spec ++ [0x00, 0x04, 0x00, 0x10, 0xAA, 0xBB]
+  let read : List UInt8 := [0x32, 0x01, 0, 0, 0, 2, 0, 14, 0, 0, 0x04, 0x01] ++ spec
+  let m : Server.Memory := [⟨0x84, 1, [1, 2, 3, 4], false⟩]
+  let (wr, m') := Server.handle m write
+  check (wr == .reply (Server.ackData 1 [0x05, 0x01] [0xFF])) "server acknowledges a DB write"
+  check ((Server.handle m' read).1 == .reply (Server.ackData 2 [0x04, 0x01] [0xFF, 0x04, 0x00, 0x10, 0xAA, 0xBB]))
+    "server reads back what was written"
+  check ((Server.handle [⟨0x84, 1, [1, 2, 3, 4], true⟩] write).1 == .reply (Server.ackData 1 [0x05, 0x01] [0x03]))
+    "server refuses a write to a read-only area"
+  check ((Server.handle m (read.take 20)).1 == .silent) "server ignores a truncated job"
+
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
     let digits := Nat.toDigits 16 b.toNat
@@ -1232,6 +1245,7 @@ def main : IO Unit := do
   testPartner
   testPpi
   testDiscovery
+  testServer
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&
