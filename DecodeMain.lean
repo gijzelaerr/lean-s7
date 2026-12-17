@@ -39,6 +39,10 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
                                   separated, or `-`; RESULT ok:PAYLOADHEX, connection, protocol or value)
   ppireq read REF AREA START COUNT PDU | ppireq write REF AREA START DATAHEX PDU -> accept HEX  (the S7 PDU
                                   PPIClient.read_area or write_area sends; AREA s sm ai aq i q m v c t)
+  dcpidentify DSTHEX SRCHEX XID -> accept HEX  (the DCP Identify request pnio-dcp sends to DSTHEX)
+  dcpresponse MACHEX XID HEX   -> accept device NAMEHEX IPHEX NETMASKHEX GATEWAYHEX FAMILYHEX MACHEX  (the Device
+                                  python-snap7's discovery makes of the Ethernet frame HEX received by MACHEX after
+                                  request XID), accept ignored for a response to another request, or reject
   ppiencode KIND DST SRC CTL HEX -> accept HEX  (python-snap7's encode_sd1, encode_sd2 or encode_sd3; KIND sd1,
                                   sd2 or sd3; sd1 ignores HEX)
   diagbuf HEX                  -> accept EVENTID:INFOHEX:TIMESTAMPHEX ...
@@ -493,6 +497,24 @@ private def run (line : String) : String :=
       | .ok bytes => verdict [bytesHex bytes]
       | .error _ => "reject"
     | _, _, _, _ => "reject"
+  | ["dcpidentify", dstHex, srcHex, xid] =>
+    match payload dstHex, payload srcHex, xid.toNat? with
+    | some dst, some src, some x =>
+      if dst.size = 6 ∧ src.size = 6 ∧ x < 2 ^ 32 then
+        verdict [bytesHex (Discovery.encodeIdentifyRequest dst.toList src.toList x)]
+      else "reject"
+    | _, _, _ => "reject"
+  | ["dcpresponse", macHex, xid, hex] =>
+    match payload macHex, xid.toNat?, payload hex with
+    | some mac, some x, some data =>
+      match Discovery.responseFor mac.toList x data.toList with
+      | .ok none => "accept ignored"
+      | .ok (some f) =>
+        match Discovery.deviceOf f with
+        | .ok d => verdict (["device"] ++ [d.name, d.ip, d.netmask, d.gateway, d.family, d.mac].map bytesHex)
+        | .error _ => "reject"
+      | .error _ => "reject"
+    | _, _, _ => "reject"
   | ["usend", hex] =>
     match payload hex with
     | some data =>

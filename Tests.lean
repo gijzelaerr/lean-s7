@@ -1122,6 +1122,26 @@ def testPpi : IO Unit := do
   check ((Ppi.readRequest 5 .ai 0 115 246).toOption.isNone && (Ppi.writeRequest 5 .ai 0 [1] 240).toOption.isNone)
     "PPI requests refuse what does not fit"
 
+def testDiscovery : IO Unit := do
+  let hex (bytes : List UInt8) : String := String.join (bytes.map fun b =>
+    let d := "0123456789abcdef".toList
+    String.ofList [d[b.toNat / 16]!, d[b.toNat % 16]!])
+  let me : List UInt8 := [0x02, 0, 0, 0, 0, 0x01]
+  -- the Identify-All request pnio-dcp sends
+  check (hex (Discovery.encodeIdentifyRequest Discovery.identifyMulticast me 1) ==
+    "010ecf0000000200000000018892fefe05000000000100800004ffff0000") "DCP Identify-All request"
+  -- a response: name of station "plc-1" (odd, padded), IP block, device family
+  let plc : List UInt8 := [0x00, 0x1B, 0x1B, 0x12, 0x34, 0x56]
+  let device : Discovery.Device := ⟨"plc-1".toUTF8.toList, [192, 168, 0, 10], plc, [255, 255, 255, 0],
+    [192, 168, 0, 1], "S7-1500".toUTF8.toList⟩
+  let frame := Discovery.encodeFrame (Discovery.responseOf me 1 device)
+  match Discovery.responseFor me 1 frame with
+  | .ok (some f) => check ((Discovery.deviceOf f).toOption == some device) "DCP response reads back as the device"
+  | _ => check false "DCP response reads back as the device"
+  check ((Discovery.responseFor me 2 frame).toOption == some none) "DCP response to another request is ignored"
+  check ((Discovery.responseFor me 1 (frame.set 15 0x93)).toOption.isNone) "DCP EtherType checked"
+  check ((Discovery.decodeFrame (frame.take (frame.length - 1))).toOption.isNone) "DCP truncated block refused"
+
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
     let digits := Nat.toDigits 16 b.toNat
@@ -1211,6 +1231,7 @@ def main : IO Unit := do
   testLogo
   testPartner
   testPpi
+  testDiscovery
   check (Transport.earlierReceiveDeadline none none == none &&
     Transport.earlierReceiveDeadline (some 10) none == some 10 &&
     Transport.earlierReceiveDeadline none (some 20) == some 20 &&
