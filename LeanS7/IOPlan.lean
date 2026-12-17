@@ -80,4 +80,32 @@ def writeChunksLoop {m : Type → Type} [Monad m]
       | .failure code => return .failure code
       | .success => writeChunksLoop exchange item (offset + byteCount) rest 0
 
+/-- The batching loop of `Client.readMulti` and `Client.writeMulti`: at each step read the
+negotiated PDU length, plan the longest batch of the pending items that fits it (`plan`, the
+client's `planReadBatch` or `planWriteBatch`, which returns the batch and the rest of the list),
+and send it with `batch`; when not even the first item fits, send that item alone in chunks
+with `single`. Both get the retries for this step and the number of results so far. Each step
+consumes at least one item, so the loop ends. -/
+def batchLoop {m : Type → Type} [Monad m] {α R : Type} (pduLength : m Nat)
+    (plan : Nat → (pending : List α) → { p : List α × List α // p.1 ++ p.2 = pending })
+    (single : Nat → α → Nat → Nat → m R) (batch : List α → Nat → Nat → m (Array R)) :
+    List α → Array R → Nat → m (Array R)
+  | [], results, _ => pure results
+  | x :: rest, results, retries => do
+    let p ← pduLength
+    let planned := plan p (x :: rest)
+    match h : planned.val.1 with
+    | [] =>
+      let r ← single p x retries results.size
+      batchLoop pduLength plan single batch rest (results.push r) 0
+    | y :: ys =>
+      let rs ← batch (y :: ys) retries results.size
+      have : planned.val.2.length < (x :: rest).length := by
+        have hp := congrArg List.length planned.property
+        rw [h] at hp
+        simp only [List.length_append, List.length_cons] at hp ⊢
+        omega
+      batchLoop pduLength plan single batch planned.val.2 (results ++ rs) 0
+termination_by pending => pending.length
+
 end LeanS7.IOPlan
