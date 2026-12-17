@@ -108,4 +108,22 @@ def batchLoop {m : Type → Type} [Monad m] {α R : Type} (pduLength : m Nat)
       batchLoop pduLength plan single batch planned.val.2 (results ++ rs) 0
 termination_by pending => pending.length
 
+/-- The retry loop of `Client.exchangeWithRetries`: run `attempt` (the first time without a
+reconnect, afterwards with one); on a failure ask `next` for the budget left after it, which is
+`none` to give up or a number below `remaining`. The loop returns the first success or the
+failure it gave up on. Each retry lowers the budget, so the loop ends. -/
+def retryLoop {m : Type → Type} [Monad m] {ε β : Type} (attempt : Bool → m (Except ε β))
+    (next : ε → (remaining : Nat) → m (Option (Fin remaining))) :
+    Nat → Bool → m (Except ε β)
+  | remaining, reconnectFirst => do
+    match ← attempt reconnectFirst with
+    | .ok b => pure (.ok b)
+    | .error e =>
+      match ← next e remaining with
+      | none => pure (.error e)
+      | some n =>
+        have : n.val < remaining := n.isLt
+        retryLoop attempt next n.val true
+termination_by remaining => remaining
+
 end LeanS7.IOPlan

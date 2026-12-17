@@ -18,6 +18,10 @@ itself (encoding, retransmission inside `exchangeWithRetries`, sockets).
 The batching loop `batchLoop` of `Client.readMultiLoop` and `Client.writeMultiLoop` sends the
 items in order, each in exactly one request, each request the client's planned batch of what
 is still pending (or the first pending item alone): `batchLoop_log`.
+
+The retry loop `retryLoop` of `Client.exchangeWithRetries` and `Client.exchangeBytesWithRetries`
+makes one attempt and at most `remaining` reconnecting retries (`retryLoop_log`), and exactly one
+attempt when the retry policy refuses (`retryLoop_no_retry`).
 -/
 
 namespace LeanS7.IOPlan
@@ -427,5 +431,65 @@ theorem batchLoop_log {α R : Type} (p : Nat)
             have := List.suffix_append (y :: ys) (plan p (x :: rest)).val.2
             rw [hpart] at this
             exact this
+
+/-- `Client.exchangeWithRetries` makes one attempt, without a reconnect when it starts without
+    one, and then at most `remaining` more, each after a reconnect: whatever each attempt and
+    the retry decision return, as long as an attempt records itself and the decision records
+    nothing. -/
+theorem retryLoop_log {ε β : Type} (attempt : Bool → Trace Bool (Except ε β))
+    (next : ε → (remaining : Nat) → Trace Bool (Option (Fin remaining)))
+    (hattempt : ∀ r, (attempt r).log = [r]) (hnext : ∀ e k, (next e k).log = [])
+    (remaining : Nat) (reconnectFirst : Bool) :
+    ∃ k ≤ remaining, (retryLoop attempt next remaining reconnectFirst).log =
+      reconnectFirst :: List.replicate k true := by
+  induction remaining using Nat.strongRecOn generalizing reconnectFirst with
+  | _ remaining ih =>
+  rw [retryLoop]
+  simp only [Trace.bind_eq]
+  cases ha : attempt reconnectFirst with
+  | mk log result =>
+  have hl : log = [reconnectFirst] := by have := hattempt reconnectFirst; rw [ha] at this; exact this
+  subst hl
+  cases result with
+  | none => exact ⟨0, Nat.zero_le _, rfl⟩
+  | some r =>
+    cases r with
+    | ok b => exact ⟨0, Nat.zero_le _, by simp [Trace.bind_some, pure]⟩
+    | error e =>
+      simp only [Trace.bind_some]
+      cases hn : next e remaining with
+      | mk nlog nresult =>
+      have hnl : nlog = [] := by have := hnext e remaining; rw [hn] at this; exact this
+      subst hnl
+      cases nresult with
+      | none => exact ⟨0, Nat.zero_le _, by simp [Trace.bind]⟩
+      | some o =>
+        cases o with
+        | none => exact ⟨0, Nat.zero_le _, by simp [Trace.bind, pure]⟩
+        | some n =>
+          obtain ⟨k, hk, hlog⟩ := ih n.val n.isLt true
+          refine ⟨k + 1, by have := n.isLt; omega, ?_⟩
+          simp [Trace.bind, hlog, List.replicate_succ]
+
+/-- When the retry decision never grants a retry (a non-retryable failure, a closed session,
+    a mutating request without the opt-in, or no budget), the loop makes exactly one attempt. -/
+theorem retryLoop_no_retry {ε β : Type} (attempt : Bool → Trace Bool (Except ε β))
+    (next : ε → (remaining : Nat) → Trace Bool (Option (Fin remaining)))
+    (hattempt : ∀ r, (attempt r).log = [r]) (hnext : ∀ e k, next e k = ⟨[], some none⟩)
+    (remaining : Nat) (reconnectFirst : Bool) :
+    (retryLoop attempt next remaining reconnectFirst).log = [reconnectFirst] := by
+  rw [retryLoop]
+  simp only [Trace.bind_eq]
+  cases ha : attempt reconnectFirst with
+  | mk log result =>
+  have hl : log = [reconnectFirst] := by have := hattempt reconnectFirst; rw [ha] at this; exact this
+  subst hl
+  cases result with
+  | none => rfl
+  | some r =>
+    cases r with
+    | ok b => simp [Trace.bind_some, pure]
+    | error e => simp [hnext, Trace.bind, pure]
+
 
 end LeanS7.IOPlan
