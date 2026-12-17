@@ -1146,14 +1146,27 @@ def testServer : IO Unit := do
   let spec : List UInt8 := [0x12, 0x0A, 0x10, 0x02, 0x00, 0x02, 0x00, 0x01, 0x84, 0x00, 0x00, 0x10]
   let write : List UInt8 := [0x32, 0x01, 0, 0, 0, 1, 0, 14, 0, 6, 0x05, 0x01] ++ spec ++ [0x00, 0x04, 0x00, 0x10, 0xAA, 0xBB]
   let read : List UInt8 := [0x32, 0x01, 0, 0, 0, 2, 0, 14, 0, 0, 0x04, 0x01] ++ spec
-  let m : Server.Memory := [⟨0x84, 1, [1, 2, 3, 4], false⟩]
-  let (wr, m') := Server.handle m write
+  let now : Server.Clock := ⟨2026, 12, 16, 17, 5, 9, 123, 4⟩
+  let s : Server.State := ⟨4, [⟨0x84, 1, [1, 2, 3, 4], false⟩]⟩
+  let (wr, s') := Server.handle now s write
   check (wr == .reply (Server.ackData 1 [0x05, 0x01] [0xFF])) "server acknowledges a DB write"
-  check ((Server.handle m' read).1 == .reply (Server.ackData 2 [0x04, 0x01] [0xFF, 0x04, 0x00, 0x10, 0xAA, 0xBB]))
+  check ((Server.handle now s' read).1 == .reply (Server.ackData 2 [0x04, 0x01] [0xFF, 0x04, 0x00, 0x10, 0xAA, 0xBB]))
     "server reads back what was written"
-  check ((Server.handle [⟨0x84, 1, [1, 2, 3, 4], true⟩] write).1 == .reply (Server.ackData 1 [0x05, 0x01] [0x03]))
-    "server refuses a write to a read-only area"
-  check ((Server.handle m (read.take 20)).1 == .silent) "server ignores a truncated job"
+  check ((Server.handle now ⟨4, [⟨0x84, 1, [1, 2, 3, 4], true⟩]⟩ write).1 ==
+    .reply (Server.ackData 1 [0x05, 0x01] [0x03])) "server refuses a write to a read-only area"
+  check ((Server.handle now s (read.take 20)).1 == .silent) "server ignores a truncated job"
+  -- USER_DATA: read the clock, read SZL 0x0424 (STOP), set a clock the server refuses (century 0x20)
+  let userData (seq : UInt8) (group sub : UInt8) (data : List UInt8) : List UInt8 :=
+    [0x32, 0x07, 0, 0, 0, seq, 0, 8] ++ [UInt8.ofNat (data.length / 256), UInt8.ofNat data.length] ++
+      [0x00, 0x01, 0x12, 0x04, 0x11, 0x40 ||| group, sub, 0x00] ++ data
+  check ((Server.handle now s (userData 3 7 1 [0x0A, 0, 0, 0])).1 ==
+    .reply (Server.userDataReply 3 7 1 0 (some [0, 0x20, 0x26, 0x12, 0x16, 0x17, 0x05, 0x09, 0x12, 0x34])))
+    "server reads its clock in BCD"
+  check ((Server.handle now s (userData 4 4 1 [0xFF, 0x09, 0, 4, 0x04, 0x24, 0, 0])).1 ==
+    .reply (Server.userDataReply 4 4 1 0 (some ([0x04, 0x24, 0, 0, 0, 20, 0, 1, 0x43, 0x04, 0xFF, 4] ++
+      List.replicate 16 0)))) "server answers SZL 0x0424 with its CPU state"
+  check ((Server.handle now s (userData 5 7 2 ([0xFF, 0x09, 0, 10] ++ [0, 0x20, 0x26, 0x12, 0x16, 0x17, 5, 9, 0x12, 0x34]))).1 ==
+    .reply (Server.userDataError 5 0x8104)) "server refuses a clock with century 0x20"
 
 def testPartner : IO Unit := do
   let hexByte (b : UInt8) : String :=
