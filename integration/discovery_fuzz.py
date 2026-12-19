@@ -12,9 +12,10 @@ python-snap7's ``snap7.discovery`` sends DCP Identify requests and reads the ans
   private ``__parse_raw_packet`` and turned into python-snap7's ``Device``.
 
 Each response ends as ``equal`` (the same device, or both ignoring the frame), ``lean-rejects``
-(the strict Lean decoder refuses what pnio-dcp reads; listed per reason), ``python-error`` (pnio-dcp
-raises, which ends python-snap7's whole discovery, while Lean reads or refuses the frame) or
-``different`` (both read a device, not the same one). pnio-dcp reads blocks only while more than
+(the strict Lean decoder refuses what pnio-dcp reads or python-snap7 drops; listed per reason),
+``python-error`` (pnio-dcp raises, which ended python-snap7's whole discovery before
+gijzelaerr/python-snap7#1052; since then python-snap7 drops such a frame) or ``different`` (both
+read a device, not the same one). pnio-dcp reads blocks only while more than
 six bytes of data are left, so it skips a final block that holds BlockInfo alone (an empty name, say);
 those are grouped apart. Every other ``different`` and a Lean device that pnio-dcp ignores are
 disagreements. Run in CI by ``fuzz_all.py``; needs ``pip install pnio-dcp``.
@@ -35,6 +36,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from pnio_dcp.pnio_dcp import DCP
+from snap7 import discovery
 from snap7.discovery import Device
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -171,6 +173,11 @@ def _ip(text: str) -> str:
 
 def python_response(mac: bytes, xid: int, frame: bytes) -> str:
     dcp = _dcp(mac, xid)
+    # Since gijzelaerr/python-snap7#1052 discover() and identify() drop a frame pnio-dcp raises on
+    # instead of failing; an older python-snap7 has no such guard and pnio-dcp's error ends discovery.
+    guard = getattr(discovery, "_skip_malformed_frames", None)
+    if guard is not None:
+        guard(dcp)
     try:
         raw = dcp._DCP__parse_raw_packet(frame, False)  # type: ignore[attr-defined]
     except Exception as exc:

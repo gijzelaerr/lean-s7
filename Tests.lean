@@ -1039,11 +1039,14 @@ def testTagAddress : IO Unit := do
       (tag .output 0 8 0 "ULINT", "QULI8")] do
     check (node t == text) s!"nodeS7 text of {text}"
     check ((TagAddress.parseNodeS7 (TagAddress.renderNodeS7 t)).toOption == some t) s!"{text} reads back"
-  -- python-snap7 keeps the length as written, and has no nodeS7 text for these
-  check (node (tag .db 1 0 0 "STRING[020]") == "DB1,S0.020") "STRING[020] keeps its length text"
-  check (node (tag .db 1 0 0 "FSTRING[4]") == "DB1,WS0.4") "FSTRING renders as WS, as python-snap7 does"
-  check (node (tag .db 1 0 0 "UINT") == "DB1,UINT0") "UINT has no typecode"
-  check (node (tag .db 1 0 0 "REAL" 5) == "DB1,R0") "arrays lose their count"
+  -- since gijzelaerr/python-snap7#1054 python-snap7 writes no nodeS7 text for tags nodeS7 cannot name
+  for (t, why) in [(tag .db 1 0 0 "STRING[020]", "STRING[020]"), (tag .db 1 0 0 "FSTRING[4]", "FSTRING"),
+      (tag .db 1 0 0 "UINT", "UINT"), (tag .db 1 0 0 "REAL" 5, "REAL[5]"), (tag .db 1 0 0 "BOOL" 3, "BOOL[3]"),
+      (tag .marker 4 0 0 "INT", "a DB number outside a DB"), (tag .db 1 0 2 "INT", "bit 2 of an INT")] do
+    check (TagAddress.renderNodeS7? t == none) s!"no nodeS7 text for {why}"
+  for (t, text) in [(tag .db 1 0 3 "BOOL", "DB1,X0.3"), (tag .db 2 10 0 "STRING[20]", "DB2,S10.20"),
+      (tag .output 0 8 0 "ULINT", "QULI8")] do
+    check ((TagAddress.renderNodeS7? t).map String.ofList == some text) s!"{text} is written"
   -- python-snap7's DB specification text
   let spec := DbSpec.parseSpecification
     "# motor\n0.0\trunning  BOOL\n2 speed INT\n\n4.0   tank level  STRING[20]\n2 speed DINT\n6  REAL\n8 x\n".toList

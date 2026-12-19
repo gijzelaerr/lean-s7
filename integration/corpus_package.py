@@ -44,7 +44,7 @@ GENERATORS = {
 }
 
 # Bump per VERSIONING.md. Hashes below must match whenever this changes.
-CORPUS_VERSION = "1.5.0"
+CORPUS_VERSION = "1.6.0"
 
 
 class CorpusError(Exception):
