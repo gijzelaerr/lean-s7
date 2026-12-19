@@ -59,7 +59,7 @@ jobs:
       - name: Differential fuzzers against python-snap7
         if: runner.os == 'Linux'
         env:
-          PYTHON_SNAP7_PIN: e948042099fde83b9c73c1c4c338812f20a3980a
+          PYTHON_SNAP7_PIN: 11aa72130fb0a5d64824bd225276ab7ca64d2da7
         run: |
           python -m venv .venv-snap7-pin
           .venv-snap7-pin/bin/python -m pip install "python-snap7 @ git+https://github.com/gijzelaerr/python-snap7@$PYTHON_SNAP7_PIN" pnio-dcp
