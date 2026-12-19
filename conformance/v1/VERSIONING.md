@@ -111,6 +111,15 @@ PyPI or npm data package is optional and not provided.
   1.1.0, this is released as a minor version: the old replies were emulator bugs, not a
   contract a consumer could correctly depend on, and the only consumers of these two kinds
   are this repository's and python-snap7's own checks. No other file changed.
+- **1.6.0 — nodeS7 text only for tags nodeS7 can name.** gijzelaerr/python-snap7#1054 makes
+  `_render_nodes7` refuse a tag whose nodeS7 text would not read back as the same tag (an
+  array, an FSTRING, `STRING[020]`, a type without a nodeS7 typecode), and the oracle's
+  `noderender` follows it. 16 `decode.json` cases of kind `noderender` keep their ids but
+  are now expected to be rejected (`noderender-002` and its truncated, extended and mutated
+  variants: a PLC4X address with the unknown type `S+TRING[20]`, which python-snap7 used to
+  write as `DB1,S+TRING[20]10`). Released as a minor version like 1.5.0: the old text did not
+  read back, and the only consumers of this kind are this repository's and python-snap7's own
+  checks. No other file changed.
 
 ## Additions
 

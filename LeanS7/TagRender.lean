@@ -8,9 +8,11 @@ import LeanS7.TagAddress
 
 nodeS7 names fewer types than PLC4X: only those with a typecode (`_TYPE_TO_NODES7_CODE`),
 BOOL, STRING and WSTRING, and no arrays. On those `parseNodeS7_renderNodeS7` proves that the
-text reads back as the same tag. For the rest python-snap7 writes text that does not read back
-(the datatype's own name as the typecode, `WS` for an FSTRING, an array's count dropped);
-`renderNodeS7` copies that, and `NodeS7Form` leaves those tags out.
+text reads back as the same tag. Since gijzelaerr/python-snap7#1054, `_render_nodes7` refuses
+the rest (it wrote the datatype's own name as the typecode, `WS` for an FSTRING and dropped an
+array's count, text that did not read back). `renderNodeS7?` is that renderer: it refuses
+exactly the tags `nodeS7Nameable` (python-snap7's `_nodes7_name_error`) refuses, and whatever
+it writes reads back as the same tag (`parseNodeS7_renderNodeS7?`).
 -/
 
 namespace LeanS7.TagAddress
@@ -317,5 +319,98 @@ theorem parseNodeS7_renderNodeS7 (t : Tag) (hf : NodeS7Form t) : parseNodeS7 (re
       · simp [bind, Except.bind, checked, boolType, wstringType, pure, Except.pure]
       · simp [or_imp, forall_and, hpunct]
         <;> chars
+
+/-! ## The renderer that refuses -/
+
+/-- python-snap7's `_nodes7_name_error t = None`: one BOOL bit, one value of a type with a
+    typecode, or one STRING or WSTRING whose length is written without leading zeros; no DB
+    number outside a DB. -/
+def nodeS7Nameable (t : Tag) : Bool :=
+  t.count == 1 && (t.area == .db || t.db == 0) &&
+    if t.datatype = boolType then decide (t.bit ≤ 7)
+    else t.bit == 0 &&
+      ((nodeS7Codes.lookup t.datatype).isSome ||
+        match textType t.datatype with
+        | some (kind, n) => (kind == stringType || kind == wstringType) && t.datatype == kind ++ '[' :: (digits n ++ [']'])
+        | none => false)
+
+/-- `_render_nodes7` since gijzelaerr/python-snap7#1054: the nodeS7 text, or `none` where it raises. -/
+def renderNodeS7? (t : Tag) : Option (List Char) :=
+  if nodeS7Nameable t then some (renderNodeS7 t) else none
+
+theorem lookup_mem {l : List (List Char × List Char)} {a b : List Char} (h : l.lookup a = some b) : (a, b) ∈ l := by
+  induction l with
+  | nil => simp [List.lookup] at h
+  | cons p l ih =>
+    obtain ⟨k, v⟩ := p
+    by_cases hk : a = k
+    · subst hk
+      simp [List.lookup] at h
+      simp [h]
+    · have hk' : (a == k) = false := by simpa using hk
+      simp only [List.lookup, hk'] at h
+      exact List.mem_cons_of_mem _ (ih h)
+
+/-- A tag the renderer accepts is one nodeS7 can name. -/
+theorem nodeS7Form_of_nameable (t : Tag) (h : nodeS7Nameable t = true) : NodeS7Form t := by
+  obtain ⟨area, db, offset, bit, datatype, count⟩ := t
+  simp only [nodeS7Nameable, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true] at h
+  obtain ⟨⟨hcount, harea⟩, htype⟩ := h
+  refine ⟨?_, hcount, fun hne => ?_⟩
+  · simp only
+    by_cases hb : datatype = boolType
+    · subst hb
+      simp only [ite_true, decide_eq_true_eq] at htype
+      exact .bool bit htype
+    · simp only [hb, ite_false, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, Option.isSome_iff_exists] at htype
+      obtain ⟨hbit, hkind⟩ := htype
+      subst hbit
+      rcases hkind with ⟨c, hc⟩ | hs
+      · exact .code datatype c (lookup_mem hc)
+      · split at hs
+        · rename_i kind n _
+          simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hs
+          obtain ⟨hk, heq⟩ := hs
+          rw [heq]
+          rcases hk with hk | hk <;> subst hk
+          · exact .string n
+          · exact .wstring n
+        · simp at hs
+  · rcases harea with h | h
+    · exact absurd h hne
+    · exact h
+
+/-- Whatever the renderer writes reads back as the same tag. -/
+theorem parseNodeS7_renderNodeS7? (t : Tag) (s : List Char) (h : renderNodeS7? t = some s) :
+    parseNodeS7 s = .ok t := by
+  unfold renderNodeS7? at h
+  split at h
+  · rename_i hn
+    cases h
+    exact parseNodeS7_renderNodeS7 t (nodeS7Form_of_nameable t hn)
+  · cases h
+
+/-- The renderer refuses no tag nodeS7 can name. -/
+theorem renderNodeS7?_of_form (t : Tag) (hf : NodeS7Form t) : renderNodeS7? t = some (renderNodeS7 t) := by
+  obtain ⟨area, db, offset, bit, datatype, count⟩ := t
+  obtain ⟨htype, hcount, hdb⟩ := hf
+  simp only at htype hcount hdb
+  subst hcount
+  have harea : (area == .db || db == 0) = true := by
+    by_cases h : area = .db
+    · simp [h]
+    · simp [hdb h]
+  simp only [renderNodeS7?, nodeS7Nameable, harea, Bool.true_and, beq_self_eq_true]
+  cases htype with
+  | bool bit hbit => simp [hbit]
+  | code _ c hm =>
+    obtain ⟨_, _, _, hb, _, _, _, hl⟩ := nodeS7Codes_spec _ hm
+    simp [hb, hl]
+  | string n =>
+    have hnb : stringType ++ '[' :: (digits n ++ [']']) ≠ boolType := by simp [stringType, boolType]
+    simp [hnb, textType_text stringType n (by decide)]
+  | wstring n =>
+    have hnb : wstringType ++ '[' :: (digits n ++ [']']) ≠ boolType := by simp [wstringType, boolType]
+    simp [hnb, textType_text wstringType n (by decide)]
 
 end LeanS7.TagAddress

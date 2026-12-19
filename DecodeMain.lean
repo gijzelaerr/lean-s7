@@ -13,7 +13,7 @@ Reads one request per line from stdin (`-` stands for empty hex) and prints one 
   tag STRICT HEX               -> accept DIALECT AREA DB OFFSET BIT DATATYPEHEX COUNT PLC4XHEX
                                   (HEX: a UTF-8 tag address; STRICT 1 or 0, as parse_tag's strict)
   noderender STRICT HEX        -> accept NODES7HEX       (the tag's nodeS7 text, as python-snap7's
-                                  _render_nodes7 writes it)
+                                  _render_nodes7 writes it; reject for a tag nodeS7 cannot name)
   dbspec HEX                   -> accept NAMEHEX:INDEXHEX:TYPEHEX:OFFSET ...
                                   (python-snap7's parse_specification on the UTF-8 text HEX, in order;
                                   OFFSET Row.get_value's BYTE or BYTE.BIT, `-` when it refuses the index)
@@ -389,7 +389,9 @@ private def run (line : String) : String :=
     match payload hex >>= String.fromUTF8? with
     | some address =>
       match TagAddress.parseTag address.toList (strict == "1") with
-      | .ok (_, t) => verdict [toHex (String.ofList (TagAddress.renderNodeS7 t)).toUTF8]
+      | .ok (_, t) => match TagAddress.renderNodeS7? t with
+        | some text => verdict [toHex (String.ofList text).toUTF8]
+        | none => "reject"
       | .error _ => "reject"
     | none => "reject"
   | ["dbspec", hex] =>
